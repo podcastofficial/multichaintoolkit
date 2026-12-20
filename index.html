@@ -548,8 +548,9 @@ function wcOpen(){let u="";try{const r=WCP.session.peer.metadata.redirect;u=r&&/
 wcSt("Waiting for confirmation in your wallet app...");
 if(u){wcBox().innerHTML='<button id="wc-op">Open wallet to confirm</button>';$("wc-op").onclick=()=>openL(u)}}
 async function wcGet(chId){
-const pid=(WC_ID||($("wc-key")&&$("wc-key").value)||"").trim();
-if(!pid)throw new Error("WalletConnect is not set up yet. Add a Reown Project ID (see README).");
+let pid=(WC_ID||($("wc-key")&&$("wc-key").value)||"").trim();
+if(!pid){try{const j=await(await fetch("/api/config")).json();pid=String(j.wc||"").trim()}catch(e){}}
+if(!pid)throw new Error("WalletConnect is not set up yet. Add WC_PROJECT_ID in Vercel (Settings > Environment Variables) and redeploy.");
 if(WCP&&WCP.session){wcTop();return WCP}
 const EP=await wcLib();
 if(!WCP){WCP=await EP.init({projectId:pid,chains:[chId],optionalChains:[1,56],showQrModal:false,metadata:{name:"Multi-Chain Toolkit",description:"Public blockchain analysis and contract calls",url:location.origin,icons:[location.origin+"/logo-512.png"]}});
