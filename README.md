@@ -38,7 +38,7 @@ Use a bot that is only for this app, because step 3 replaces any webhook the bot
 ## Notes
 - **Never put API keys or the bot token in the repository.** Keys are saved from the Settings tab in your Telegram account storage
   (CloudStorage, with localStorage as a fallback outside Telegram). The bot token lives only in Vercel environment variables.
-- The tool never asks for a private key or seed phrase and never connects a wallet. It only reads public data.
+- The tool never asks for a private key or seed phrase. Analysis only reads public data. Contract write calls (Contract Status tab, BSC and Ethereum) are signed in the user's own wallet through WalletConnect, so keys never reach this app.
 - File exports (CSV, TXT, JSON) inside Telegram are sent to your chat with the bot as a document.
 - Free API keys are rate limited. Large scans can be slow or hit 429 errors. Use your own keys and RPC URLs.
 - Filters and risk signals are heuristics, not guarantees.
@@ -48,3 +48,10 @@ The Alerts tab keeps a watchlist (saved on the device) and checks it on a timer.
 It alerts on coin, USDT and USDC balance changes and on new activity, with sound, vibration, Telegram haptics
 and a message in your bot chat. It only works while the app is open. For alerts when the app is closed you need a
 database plus a scheduler (for example Upstash Redis and a cron service), which is not included in this version.
+
+## WalletConnect (send transactions to a contract)
+1. Create a free project at https://cloud.reown.com and copy the **Project ID** (it is not a secret).
+2. Open `index.html` and paste it into `const WC_ID="";` (search for `WC_ID`). Or, for a quick test, paste it in Settings > WalletConnect Project ID.
+3. In the Reown dashboard add your Vercel domain to the allowed domains.
+4. In the Contract Status tab (BSC or Ethereum) pick a Write function and press Send. If no wallet is built into the browser (the normal case in Telegram), the app shows MetaMask / Trust Wallet buttons. Approve the connection in the wallet, return to Telegram, and confirm the transaction in the wallet.
+TRON still needs the TronLink browser.
