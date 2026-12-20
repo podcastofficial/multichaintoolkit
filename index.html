@@ -64,6 +64,7 @@ button:disabled{opacity:.45;cursor:default}
   <select id="chain"><option value="tron">TRON</option><option value="bsc">BNB Smart Chain (BSC)</option><option value="eth">Ethereum</option><option value="sol">Solana</option></select>
   <div id="x-wrap" style="display:none"><label for="x-key">Etherscan API key (free key works for Ethereum; BSC needs a paid Etherscan plan)</label><input id="x-key" type="password" placeholder="Etherscan V2 API key"></div>
   <div id="n-wrap" style="display:none"><label for="n-key">NodeReal BSC API key (free, used by Wallet Analyzer on BSC)</label><input id="n-key" type="password" placeholder="NodeReal MegaNode API key"></div>
+  <input id="wc-key" type="hidden">
   <div id="s-wrap" style="display:none"><label for="s-rpc">Solana RPC URL (optional, your own RPC avoids rate limits)</label><input id="s-rpc" type="text" placeholder="https://api.mainnet-beta.solana.com"></div>
 </div>
 <div class="card" id="key-card">
@@ -219,6 +220,8 @@ button:disabled{opacity:.45;cursor:default}
     <input id="s-eth" type="password" placeholder="Etherscan V2 API key" autocomplete="off">
     <label for="s-nr">NodeReal BSC API key (free, Wallet Analyzer on BSC)</label>
     <input id="s-nr" type="password" placeholder="NodeReal MegaNode API key" autocomplete="off">
+    <label for="s-wc">WalletConnect Project ID (optional, only if not set in the code)</label>
+    <input id="s-wc" type="text" placeholder="Reown Project ID" autocomplete="off">
     <label for="s-sol">Solana RPC URL (optional)</label>
     <input id="s-sol" type="text" placeholder="https://api.mainnet-beta.solana.com" autocomplete="off">
     <button id="s-save">Save keys</button>
@@ -515,6 +518,36 @@ box.innerHTML='<div class="card"><b>Use contract functions</b><div class="k">Rea
 '<label for="f-sel">Function</label><select id="f-sel">'+o("Read (free)",cFns.filter(isR))+o("Write (needs wallet)",cFns.filter(e=>!isR(e)))+'</select>'+
 '<div id="f-in"></div><button id="f-go">Run</button><div class="st" id="f-out" style="user-select:text"></div></div>';
 $("f-sel").onchange=fnForm;$("f-go").onclick=fnRun;fnForm()}
+/* ---- WalletConnect (EVM: BSC, Ethereum) ---- */
+const WC_ID="";/* Owner: paste your free Reown Project ID here (cloud.reown.com). Not a secret. */
+let WCP=null,WCU="";
+const wcBox=()=>{let b=$("wc-box");if(!b){$("f-out").insertAdjacentHTML("beforebegin",'<div id="wc-box"></div>');b=$("wc-box")}return b};
+const openL=u=>{try{if(TG&&TG.openLink){TG.openLink(u);return}}catch(e){}window.open(u,"_blank")};
+const loadJs=src=>new Promise((ok,no)=>{const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>no(new Error("load"));document.head.appendChild(e)});
+async function wcLib(){const g=()=>{const l=window["@walletconnect/ethereum-provider"];return l&&(l.EthereumProvider||(l.default&&l.default.EthereumProvider))};
+if(g())return g();
+for(const u of["https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js","https://unpkg.com/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js"]){try{await loadJs(u);if(g())return g()}catch(e){}}
+throw new Error("Could not load the WalletConnect library. Check your internet and try again.")}
+function wcShow(){const e=encodeURIComponent(WCU);
+wcBox().innerHTML='<div class="k">Choose your wallet app, approve the connection, then come back here:</div><div class="row"><button id="wc-mm">MetaMask</button><button id="wc-tw">Trust Wallet</button></div><button class="sec" id="wc-cp">Copy WalletConnect link (other wallets)</button>';
+$("wc-mm").onclick=()=>openL("https://metamask.app.link/wc?uri="+e);
+$("wc-tw").onclick=()=>openL("https://link.trustwallet.com/wc?uri="+e);
+$("wc-cp").onclick=async()=>{try{await navigator.clipboard.writeText(WCU);$("wc-cp").textContent="Copied. Paste it in your wallet's WalletConnect option."}catch(x){st("f-out","Copy this link into your wallet: "+WCU)}}}
+function wcOpen(){let u="";try{const r=WCP.session.peer.metadata.redirect;u=r&&/^https:/.test(r.universal||"")?r.universal:""}catch(e){}
+st("f-out","Waiting for confirmation in your wallet app...");
+if(u){wcBox().innerHTML='<button id="wc-op">Open wallet to confirm</button>';$("wc-op").onclick=()=>openL(u)}}
+async function wcGet(chId){
+const pid=(WC_ID||($("wc-key")&&$("wc-key").value)||"").trim();
+if(!pid)throw new Error("WalletConnect is not set up yet. Add a Reown Project ID (see README).");
+if(WCP&&WCP.session)return WCP;
+const EP=await wcLib();
+if(!WCP){WCP=await EP.init({projectId:pid,chains:[chId],optionalChains:[1,56],showQrModal:false,metadata:{name:"Multi-Chain Toolkit",description:"Public blockchain analysis and contract calls",url:location.origin,icons:[location.origin+"/logo-512.png"]}});
+WCP.on("display_uri",u=>{WCU=u;wcShow()});
+WCP.on("disconnect",()=>{WCP=null;WCU=""})}
+st("f-out","Connecting wallet...");
+await WCP.connect();
+wcBox().innerHTML="";
+return WCP}
 const fnCur=()=>cFns[+$("f-sel").value];
 function fnForm(){const e=fnCur(),pay=/payable/i.test(e.stateMutability||"")||e.payable===true;
 $("f-in").innerHTML=(e.inputs||[]).map((i,k)=>`<label>${esc(i.name||"arg"+k)} (${esc(i.type)})</label><input type="text" class="f-a" placeholder="${esc(i.type)}">`).join("")+(pay?'<label for="f-v">'+(cEvmCh?CH[cEvmCh].sym:"TRX")+' to send (payable)</label><input type="number" id="f-v" value="0" min="0">':"");
@@ -524,12 +557,12 @@ $("f-go").disabled=true;
 try{
 if(isR(e)){const from=$("f-from").value.trim()||cCaller||cCur;if(cEvmCh?!/^0x[0-9a-fA-F]{40}$/.test(from):!TA.test(from))throw new Error("Invalid caller address");
 st("f-out","Reading...");st("f-out",dec(e.outputs||[],await cc(cCur,from,sig,enc(types,vals))))}
-else if(cEvmCh){const eth=window.ethereum;if(!eth)throw new Error("No EVM wallet found. Open this app in the MetaMask or Trust Wallet browser, or use the explorer link to write.");
+else if(cEvmCh){let eth=window.ethereum;
 const val=+($("f-v")||{}).value||0,sy=CH[cEvmCh].sym;
 if(!await ask("Send "+e.name+"() on "+sy+" network"+(val?" with "+val+" "+sy:"")+"? Your wallet will ask you to confirm."))throw new Error("Cancelled");
-const[me]=await eth.request({method:"eth_requestAccounts"});
+if(!eth)eth=await wcGet(CH[cEvmCh].id);const[me]=await eth.request({method:"eth_requestAccounts"});
 try{await eth.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x"+CH[cEvmCh].id.toString(16)}]})}catch(x){}
-const tx=await eth.request({method:"eth_sendTransaction",params:[{from:me,to:cCur,data:"0x"+keccak(new TextEncoder().encode(sig)).slice(0,8)+enc(types,vals),value:"0x"+BigInt(Math.round(val*1e6)*1e12).toString(16)}]});
+if(eth===WCP)wcOpen();const tx=await eth.request({method:"eth_sendTransaction",params:[{from:me,to:cCur,data:"0x"+keccak(new TextEncoder().encode(sig)).slice(0,8)+enc(types,vals),value:"0x"+BigInt(Math.round(val*1e6)*1e12).toString(16)}]});
 st("f-out","Sent. Transaction hash: "+tx)}
 else{const tw=window.tronWeb,me=tw&&tw.defaultAddress&&tw.defaultAddress.base58;
 if(!me)throw new Error("No TRON wallet found. Open this app inside the TronLink browser to send transactions, or use the TRONSCAN link in the overview.");
@@ -1141,7 +1174,7 @@ try{if(TG){TG.ready();TG.expand();TG.setHeaderColor&&TG.setHeaderColor("#050505"
 }}catch(e){}
 
 /* ---- saved API keys (Telegram CloudStorage, localStorage fallback) ---- */
-const KMAP={tron:["s-tron","key"],eth:["s-eth","x-key"],nr:["s-nr","n-key"],sol:["s-sol","s-rpc"]};
+const KMAP={tron:["s-tron","key"],eth:["s-eth","x-key"],nr:["s-nr","n-key"],wc:["s-wc","wc-key"],sol:["s-sol","s-rpc"]};
 const cs=()=>inTG&&TG.CloudStorage&&TG.isVersionAtLeast&&TG.isVersionAtLeast("6.9")?TG.CloudStorage:null;
 const stGet=k=>new Promise(r=>{const c=cs();if(c){c.getItem("k_"+k,(e,v)=>r(e?"":v||""));return}try{r(localStorage.getItem("k_"+k)||"")}catch(e){r("")}});
 const stSet=(k,v)=>new Promise(r=>{const c=cs();if(c){(v?c.setItem("k_"+k,v,e=>r(!e)):c.removeItem("k_"+k,e=>r(!e)));return}try{v?localStorage.setItem("k_"+k,v):localStorage.removeItem("k_"+k);r(true)}catch(e){r(false)}});
