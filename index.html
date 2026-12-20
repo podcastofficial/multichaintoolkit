@@ -67,6 +67,12 @@ button:disabled{opacity:.45;cursor:default}
   <input id="wc-key" type="hidden">
   <div id="s-wrap" style="display:none"><label for="s-rpc">Solana RPC URL (optional, your own RPC avoids rate limits)</label><input id="s-rpc" type="text" placeholder="https://api.mainnet-beta.solana.com"></div>
 </div>
+<div class="card" id="wc-card">
+  <b>Wallet (WalletConnect)</b>
+  <div class="k" id="wc-top-st">Not connected. Connect your wallet to send contract transactions on BSC or Ethereum.</div>
+  <div id="wc-top-box"></div>
+  <button id="wc-btn">Connect wallet</button>
+</div>
 <div class="card" id="key-card">
   <label for="key">TronGrid API key (TRON only, strongly recommended)</label>
   <input id="key" type="password" placeholder="TRON-PRO-API-KEY">
@@ -521,7 +527,12 @@ $("f-sel").onchange=fnForm;$("f-go").onclick=fnRun;fnForm()}
 /* ---- WalletConnect (EVM: BSC, Ethereum) ---- */
 const WC_ID="";/* Owner: paste your free Reown Project ID here (cloud.reown.com). Not a secret. */
 let WCP=null,WCU="";
-const wcBox=()=>{let b=$("wc-box");if(!b){$("f-out").insertAdjacentHTML("beforebegin",'<div id="wc-box"></div>');b=$("wc-box")}return b};
+let wcMode="fn";
+const wcSt=t=>{if(wcMode==="top"){$("wc-top-st").textContent=t}else st("f-out",t)};
+const wcBox=()=>{if(wcMode==="top")return $("wc-top-box");let b=$("wc-box");if(!b){$("f-out").insertAdjacentHTML("beforebegin",'<div id="wc-box"></div>');b=$("wc-box")}return b};
+function wcTop(){const ok=WCP&&WCP.session,a=ok&&WCP.accounts&&WCP.accounts[0];
+$("wc-btn").textContent=ok?"Disconnect wallet":"Connect wallet";
+$("wc-top-st").textContent=ok?"Connected: "+(a?a.slice(0,6)+"..."+a.slice(-4):"wallet")+". You can now send transactions from the Contract tab.":"Not connected. Connect your wallet to send contract transactions on BSC or Ethereum."}
 const openL=u=>{try{if(TG&&TG.openLink){TG.openLink(u);return}}catch(e){}window.open(u,"_blank")};
 const loadJs=src=>new Promise((ok,no)=>{const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>no(new Error("load"));document.head.appendChild(e)});
 async function wcLib(){const g=()=>{const l=window["@walletconnect/ethereum-provider"];return l&&(l.EthereumProvider||(l.default&&l.default.EthereumProvider))};
@@ -532,22 +543,29 @@ function wcShow(){const e=encodeURIComponent(WCU);
 wcBox().innerHTML='<div class="k">Choose your wallet app, approve the connection, then come back here:</div><div class="row"><button id="wc-mm">MetaMask</button><button id="wc-tw">Trust Wallet</button></div><button class="sec" id="wc-cp">Copy WalletConnect link (other wallets)</button>';
 $("wc-mm").onclick=()=>openL("https://metamask.app.link/wc?uri="+e);
 $("wc-tw").onclick=()=>openL("https://link.trustwallet.com/wc?uri="+e);
-$("wc-cp").onclick=async()=>{try{await navigator.clipboard.writeText(WCU);$("wc-cp").textContent="Copied. Paste it in your wallet's WalletConnect option."}catch(x){st("f-out","Copy this link into your wallet: "+WCU)}}}
+$("wc-cp").onclick=async()=>{try{await navigator.clipboard.writeText(WCU);$("wc-cp").textContent="Copied. Paste it in your wallet's WalletConnect option."}catch(x){wcSt("Copy this link into your wallet: "+WCU)}}}
 function wcOpen(){let u="";try{const r=WCP.session.peer.metadata.redirect;u=r&&/^https:/.test(r.universal||"")?r.universal:""}catch(e){}
-st("f-out","Waiting for confirmation in your wallet app...");
+wcSt("Waiting for confirmation in your wallet app...");
 if(u){wcBox().innerHTML='<button id="wc-op">Open wallet to confirm</button>';$("wc-op").onclick=()=>openL(u)}}
 async function wcGet(chId){
 const pid=(WC_ID||($("wc-key")&&$("wc-key").value)||"").trim();
 if(!pid)throw new Error("WalletConnect is not set up yet. Add a Reown Project ID (see README).");
-if(WCP&&WCP.session)return WCP;
+if(WCP&&WCP.session){wcTop();return WCP}
 const EP=await wcLib();
 if(!WCP){WCP=await EP.init({projectId:pid,chains:[chId],optionalChains:[1,56],showQrModal:false,metadata:{name:"Multi-Chain Toolkit",description:"Public blockchain analysis and contract calls",url:location.origin,icons:[location.origin+"/logo-512.png"]}});
 WCP.on("display_uri",u=>{WCU=u;wcShow()});
-WCP.on("disconnect",()=>{WCP=null;WCU=""})}
-st("f-out","Connecting wallet...");
+WCP.on("disconnect",()=>{WCP=null;WCU="";wcTop()});WCP.on("accountsChanged",wcTop);WCP.on("connect",wcTop)}
+if(WCP.session){wcTop();return WCP}
+wcSt("Connecting wallet...");
 await WCP.connect();
-wcBox().innerHTML="";
+wcBox().innerHTML="";wcTop();
 return WCP}
+$("wc-btn").onclick=async()=>{wcMode="top";const b=$("wc-btn");
+try{if(WCP&&WCP.session){await WCP.disconnect();WCP=null;WCU="";$("wc-top-box").innerHTML="";wcTop();return}
+const c=$("chain").value;if(c!=="bsc"&&c!=="eth"){$("wc-top-st").textContent="WalletConnect works for BSC and Ethereum. Pick one of them in Blockchain above (TRON needs the TronLink browser).";return}
+b.disabled=true;await wcGet(CH[c].id)}
+catch(e){$("wc-top-st").textContent="Error: "+(e&&e.message||e)}
+b.disabled=false;wcTop()};
 const fnCur=()=>cFns[+$("f-sel").value];
 function fnForm(){const e=fnCur(),pay=/payable/i.test(e.stateMutability||"")||e.payable===true;
 $("f-in").innerHTML=(e.inputs||[]).map((i,k)=>`<label>${esc(i.name||"arg"+k)} (${esc(i.type)})</label><input type="text" class="f-a" placeholder="${esc(i.type)}">`).join("")+(pay?'<label for="f-v">'+(cEvmCh?CH[cEvmCh].sym:"TRX")+' to send (payable)</label><input type="number" id="f-v" value="0" min="0">':"");
@@ -560,9 +578,9 @@ st("f-out","Reading...");st("f-out",dec(e.outputs||[],await cc(cCur,from,sig,enc
 else if(cEvmCh){let eth=window.ethereum;
 const val=+($("f-v")||{}).value||0,sy=CH[cEvmCh].sym;
 if(!await ask("Send "+e.name+"() on "+sy+" network"+(val?" with "+val+" "+sy:"")+"? Your wallet will ask you to confirm."))throw new Error("Cancelled");
-if(!eth)eth=await wcGet(CH[cEvmCh].id);const[me]=await eth.request({method:"eth_requestAccounts"});
+wcMode="fn";if(!eth)eth=await wcGet(CH[cEvmCh].id);const[me]=await eth.request({method:"eth_requestAccounts"});
 try{await eth.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x"+CH[cEvmCh].id.toString(16)}]})}catch(x){}
-if(eth===WCP)wcOpen();const tx=await eth.request({method:"eth_sendTransaction",params:[{from:me,to:cCur,data:"0x"+keccak(new TextEncoder().encode(sig)).slice(0,8)+enc(types,vals),value:"0x"+BigInt(Math.round(val*1e6)*1e12).toString(16)}]});
+if(eth===WCP){wcMode="fn";wcOpen()}const tx=await eth.request({method:"eth_sendTransaction",params:[{from:me,to:cCur,data:"0x"+keccak(new TextEncoder().encode(sig)).slice(0,8)+enc(types,vals),value:"0x"+BigInt(Math.round(val*1e6)*1e12).toString(16)}]});
 st("f-out","Sent. Transaction hash: "+tx)}
 else{const tw=window.tronWeb,me=tw&&tw.defaultAddress&&tw.defaultAddress.base58;
 if(!me)throw new Error("No TRON wallet found. Open this app inside the TronLink browser to send transactions, or use the TRONSCAN link in the overview.");
