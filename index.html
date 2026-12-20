@@ -547,7 +547,7 @@ throw new Error("Could not load the WalletConnect library. "+why.join(" | "))}
 function wcShow(){const e=encodeURIComponent(WCU);
 wcBox().innerHTML='<div class="k">Choose your wallet app, approve the connection, then come back here:</div><div class="row"><button id="wc-mm">MetaMask</button><button id="wc-tw">Trust Wallet</button></div><button class="sec" id="wc-cp">Copy WalletConnect link (other wallets)</button>';
 $("wc-mm").onclick=()=>openL("https://metamask.app.link/wc?uri="+e);
-$("wc-tw").onclick=()=>{openL("https://link.trustwallet.com/wc?uri="+e,"chrome");setTimeout(()=>{if(!document.hidden)wcSt("Trust Wallet did not open? Make sure the Trust Wallet app is installed, or tap Copy WalletConnect link below and paste it in Trust Wallet (Settings > WalletConnect).")},3000)};
+$("wc-tw").onclick=()=>{openL(location.origin+"/open.html#"+encodeURIComponent(WCU),"chrome");setTimeout(()=>{if(!document.hidden)wcSt("Trust Wallet did not open? Make sure the Trust Wallet app is installed, or tap Copy WalletConnect link below and paste it in Trust Wallet (Settings > WalletConnect).")},3000)};
 $("wc-cp").onclick=async()=>{try{await navigator.clipboard.writeText(WCU);$("wc-cp").textContent="Copied. Paste it in your wallet's WalletConnect option."}catch(x){wcSt("Copy this link into your wallet: "+WCU)}}}
 function wcOpen(){let u="";try{const r=WCP.session.peer.metadata.redirect;u=r&&/^https:/.test(r.universal||"")?r.universal:""}catch(e){}
 wcSt("Waiting for confirmation in your wallet app...");
