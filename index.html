@@ -45,6 +45,8 @@ button:disabled{opacity:.45;cursor:default}
 .mini{width:auto;margin:0 0 0 6px;padding:3px 10px;font-size:12px}
 .ar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px}
 .st{color:var(--mut);margin:8px 0;white-space:pre-line}
+#key-card,#x-wrap,#s-wrap{display:none!important}
+.tabs button:nth-child(7){--tc:#8be9fd}#settings{--ac:#8be9fd;--ac2:#4aa3ff}
 .pane{display:none}.pane.on{display:block}
 </style>
 </head>
@@ -58,7 +60,7 @@ button:disabled{opacity:.45;cursor:default}
   <div id="x-wrap" style="display:none"><label for="x-key">Etherscan API key (one free key covers Ethereum and BSC)</label><input id="x-key" type="password" placeholder="Etherscan V2 API key"></div>
   <div id="s-wrap" style="display:none"><label for="s-rpc">Solana RPC URL (optional, your own RPC avoids rate limits)</label><input id="s-rpc" type="text" placeholder="https://api.mainnet-beta.solana.com"></div>
 </div>
-<div class="card">
+<div class="card" id="key-card">
   <label for="key">TronGrid API key (TRON only, strongly recommended)</label>
   <input id="key" type="password" placeholder="TRON-PRO-API-KEY">
 </div>
@@ -70,6 +72,7 @@ button:disabled{opacity:.45;cursor:default}
   <button data-tab="deployer">Deployer Finder</button>
   <button data-tab="details">Details</button>
   <button data-tab="alerts">Alerts</button>
+  <button data-tab="settings">Settings</button>
 </div>
 
 <!-- ============ WALLET ============ -->
@@ -183,6 +186,28 @@ button:disabled{opacity:.45;cursor:default}
   <div class="st" id="dt-st"></div><div id="dt-out"></div>
 </section>
 
+<!-- ============ SETTINGS ============ -->
+<section class="pane" id="settings">
+  <div class="card">
+    <b>API keys</b>
+    <div class="k">Saved once in your Telegram account storage, so you do not need to enter them again. Add or change them here any time.</div>
+    <label for="s-tron">TronGrid API key (TRON)</label>
+    <input id="s-tron" type="password" placeholder="TRON-PRO-API-KEY" autocomplete="off">
+    <label for="s-eth">Etherscan API key (Ethereum and BSC)</label>
+    <input id="s-eth" type="password" placeholder="Etherscan V2 API key" autocomplete="off">
+    <label for="s-sol">Solana RPC URL (optional)</label>
+    <input id="s-sol" type="text" placeholder="https://api.mainnet-beta.solana.com" autocomplete="off">
+    <button id="s-save">Save keys</button>
+    <button class="sec" id="s-clear">Delete saved keys</button>
+    <div class="st" id="s-st"></div>
+  </div>
+  <div class="card">
+    <b>Telegram messages</b>
+    <div class="k">Exported files and alerts are sent to your chat with this bot. Press Start in the bot chat once if nothing arrives.</div>
+    <button class="sec" id="s-test">Send test message</button>
+  </div>
+</section>
+
 <!-- ============ ALERTS ============ -->
 <section class="pane" id="alerts">
   <div class="card">
@@ -193,9 +218,10 @@ button:disabled{opacity:.45;cursor:default}
     <div class="row"><div><label for="al-th">Alert if change is bigger than (coin units, 0 = any)</label><input id="al-th" type="number" value="0" min="0"></div>
     <div><label for="al-int">Check every</label><select id="al-int"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="300">5 minutes</option></select></div></div>
     <div class="chk"><input type="checkbox" id="al-snd" checked><span>Sound and vibration on alert</span></div>
+    <div class="chk"><input type="checkbox" id="al-tg" checked><span>Also send alerts to my Telegram chat</span></div>
     <button id="al-add">Add to watchlist</button>
     <button class="sec" id="al-go">Start monitoring</button>
-    <div class="k" style="margin-top:8px">Alerts fire on balance changes (coin, USDT, USDC) and new activity. They work only while this app is open. Up to 10 addresses.</div>
+    <div class="k" style="margin-top:8px">Alerts fire on balance changes (coin, USDT, USDC) and new activity. They work only while this app is open; Telegram messages are sent the same way. Up to 10 addresses.</div>
   </div>
   <div class="st" id="al-st"></div>
   <b>Watchlist</b><div id="al-list"></div>
@@ -211,8 +237,11 @@ st=(id,t)=>{$(id).textContent=t},TA=/^T[1-9A-HJ-NP-Za-km-z]{33}$/,
 esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const TG=window.Telegram&&window.Telegram.WebApp,inTG=!!(TG&&TG.initData);
 function save(name,text,type){
-if(inTG){copyText(text).then(ok=>{const m=(ok?"The content was copied to your clipboard. ":"")+"File downloads are limited inside Telegram. Use the Open in browser button at the top to save "+name+".";TG.showAlert?TG.showAlert(m):alert(m)});return}
+if(inTG){sendFileTG(name,text);return}
 const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+const tgMsg=m=>{try{TG.showAlert?TG.showAlert(m):alert(m)}catch(e){alert(m)}};
+async function tgApi(b){const r=await fetch("/api/bot",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({initData:TG.initData},b))});return r.json().catch(()=>({ok:false,error:"Server error "+r.status}))}
+async function sendFileTG(name,text){try{const j=await tgApi({action:"file",name,text});tgMsg(j.ok?"File sent to your Telegram chat: "+name:"Could not send the file: "+(j.error||"unknown error")+". Open the bot chat and press Start first.")}catch(e){tgMsg("Could not send the file: "+e.message)}}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
 const ta=document.createElement("textarea");ta.value=t;ta.style.cssText="position:fixed;opacity:0";document.body.appendChild(ta);ta.select();
 let ok=false;try{ok=document.execCommand("copy")}catch(e){}document.body.removeChild(ta);return ok}
@@ -513,7 +542,7 @@ h=`<div class="item"><div class="k">${esc(label)}</div><a href="${url}" target="
 if(m){m.h=h;dRows.push(m)}return h},
 wBtn=w=>`<button class="mini" data-wa="${w}">Analyze in Wallet Analyzer</button><button class="mini sec" data-all="${w}">Show all its contracts</button>`,
 goTab=n=>document.querySelector(`[data-tab="${n}"]`).click(),
-eKey=()=>{const k=$("x-key").value.trim();if(!k)throw new Error("Enter the Etherscan API key at the top (free, works for Ethereum and BSC).");return k},
+eKey=()=>{const k=$("x-key").value.trim();if(!k)throw new Error("Enter the Etherscan API key in the Settings tab (free, works for Ethereum and BSC).");return k},
 solCall=async(m,p)=>{const rpc=$("s-rpc").value.trim()||"https://api.mainnet-beta.solana.com";
 for(let t=0;t<4;t++){const r=await fetch(rpc,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:m,params:p})});
 if(r.status===429){await sleep(1500*(t+1));continue}const j=await r.json();if(j.error)throw new Error(j.error.message);return j.result}throw new Error("RPC rate limit (429). Use your own RPC URL.")};
@@ -586,7 +615,7 @@ game:names.filter(n=>{const l=n.toLowerCase();return GINC.some(w=>l.includes(w))
 score:PONZI.filter(q=>low.includes(q)).length}}
 async function scanEvm(ch,cont){
 const n=+$("e-blocks").value||300;
-if(!$("x-key").value.trim()){st("e-st","Enter the Etherscan API key at the top (needed to read each contract's ABI).");return}
+if(!$("x-key").value.trim()){st("e-st","Enter the Etherscan API key in the Settings tab (needed to read each contract's ABI).");return}
 $("e-go").disabled=true;$("e-next").disabled=true;
 if(!cont){$("e-out").innerHTML="";eRows=[];eAll=[];eStats={}}
 let found=0;
@@ -722,7 +751,7 @@ try{WL=JSON.parse(localStorage.getItem("wl")||"[]")}catch(e){}
 const wlSave=()=>{try{localStorage.setItem("wl",JSON.stringify(WL))}catch(e){}};
 function beep(){try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();setTimeout(()=>{o.stop();c.close()},250)}catch(e){}}
 function fire(msg){AL.unshift(new Date().toLocaleTimeString()+"  "+msg);AL=AL.slice(0,50);
-if($("al-snd").checked){beep();try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}try{TGW&&TGW.HapticFeedback&&TGW.HapticFeedback.notificationOccurred("warning")}catch(e){}}alRender()}
+if($("al-snd").checked){beep();try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}try{TGW&&TGW.HapticFeedback&&TGW.HapticFeedback.notificationOccurred("warning")}catch(e){}}if(inTG&&$("al-tg").checked){tgApi({action:"alert",text:"Alert: "+msg}).catch(()=>{})}alRender()}
 function alRender(){$("al-log").innerHTML=AL.length?AL.map(x=>`<div class="item"><span class="neg">ALERT</span> ${esc(x)}</div>`).join(""):'<div class="k">No alerts yet.</div>'}
 function wlRender(){const v=x=>x==null?"-":fmt(trx(x));
 $("al-list").innerHTML=WL.map((e,i)=>`<div class="item"><b>${esc(e.l||"(no label)")} <span class="k">${CH[e.ch].sym}</span></b><a href="${aLink(e.a,e.ch)}" target="_blank" rel="noopener">${e.a}</a>
@@ -760,8 +789,20 @@ if(r){WL.splice(+r.dataset.rm,1);wlSave();wlRender()}
 if(w)addWatch($("chain").value,w.dataset.watch,"")});
 wlRender();
 /* Telegram Mini App init */
-try{if(TG){TG.ready();TG.expand();TG.setHeaderColor&&TG.setHeaderColor("#050706");TG.setBackgroundColor&&TG.setBackgroundColor("#050706");
-if(inTG){const b=document.createElement("button");b.className="sec";b.textContent="Open in browser (for file downloads)";b.style.marginBottom="12px";b.onclick=()=>TG.openLink(location.href);document.querySelector(".sub").after(b)}}}catch(e){}
+try{if(TG){TG.ready();TG.expand();TG.setHeaderColor&&TG.setHeaderColor("#0b0a1a");TG.setBackgroundColor&&TG.setBackgroundColor("#0b0a1a");
+}}catch(e){}
+
+/* ---- saved API keys (Telegram CloudStorage, localStorage fallback) ---- */
+const KMAP={tron:["s-tron","key"],eth:["s-eth","x-key"],sol:["s-sol","s-rpc"]};
+const cs=()=>inTG&&TG.CloudStorage&&TG.isVersionAtLeast&&TG.isVersionAtLeast("6.9")?TG.CloudStorage:null;
+const stGet=k=>new Promise(r=>{const c=cs();if(c){c.getItem("k_"+k,(e,v)=>r(e?"":v||""));return}try{r(localStorage.getItem("k_"+k)||"")}catch(e){r("")}});
+const stSet=(k,v)=>new Promise(r=>{const c=cs();if(c){(v?c.setItem("k_"+k,v,e=>r(!e)):c.removeItem("k_"+k,e=>r(!e)));return}try{v?localStorage.setItem("k_"+k,v):localStorage.removeItem("k_"+k);r(true)}catch(e){r(false)}});
+const applyKeys=()=>{for(const k in KMAP){$(KMAP[k][1]).value=$(KMAP[k][0]).value.trim()}};
+for(const k in KMAP)$(KMAP[k][0]).addEventListener("input",applyKeys);
+$("s-save").onclick=async()=>{applyKeys();const r=await Promise.all(Object.keys(KMAP).map(k=>stSet(k,$(KMAP[k][0]).value.trim())));$("s-st").textContent=r.every(Boolean)?"Keys saved. You will not need to enter them again.":"Could not save the keys on this device."};
+$("s-clear").onclick=async()=>{for(const k in KMAP){$(KMAP[k][0]).value="";await stSet(k,"")}applyKeys();$("s-st").textContent="Saved keys deleted."};
+$("s-test").onclick=async()=>{if(!inTG){tgMsg("Open this app inside Telegram to send a test message.");return}try{const j=await tgApi({action:"alert",text:"Test message from Multi-Chain Toolkit. Alerts and files will arrive here."});tgMsg(j.ok?"Test message sent. Check your bot chat.":"Could not send: "+(j.error||"unknown error")+". Open the bot chat and press Start first.")}catch(e){tgMsg("Could not send: "+e.message)}};
+(async()=>{let any=false;for(const k in KMAP){const v=await stGet(k);if(v){$(KMAP[k][0]).value=v;any=true}}applyKeys();if(any)$("s-st").textContent="Saved keys loaded."})();
 </script>
 </body>
 </html>
