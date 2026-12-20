@@ -535,10 +535,15 @@ $("wc-btn").textContent=ok?"Disconnect wallet":"Connect wallet";
 $("wc-top-st").textContent=ok?"Connected: "+(a?a.slice(0,6)+"..."+a.slice(-4):"wallet")+". You can now send transactions from the Contract tab.":"Not connected. Connect your wallet to send contract transactions on BSC or Ethereum."}
 const openL=u=>{try{if(TG&&TG.openLink){TG.openLink(u);return}}catch(e){}window.open(u,"_blank")};
 const loadJs=src=>new Promise((ok,no)=>{const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>no(new Error("load"));document.head.appendChild(e)});
-async function wcLib(){const g=()=>{let l=window["@walletconnect/ethereum-provider"];if(!l){const k=Object.keys(window).find(x=>/walletconnect.*ethereum/i.test(x));if(k)l=window[k]}return l&&(l.EthereumProvider||(l.default&&l.default.EthereumProvider))};
+async function wcLib(){const pick=l=>l&&(l.EthereumProvider||(l.default&&l.default.EthereumProvider));
+const g=()=>{let l=window["@walletconnect/ethereum-provider"];if(!l){const k=Object.keys(window).find(x=>/walletconnect.*ethereum/i.test(x));if(k)l=window[k]}return pick(l)};
 if(g())return g();
-for(const u of["https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js","https://unpkg.com/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.js"]){try{await loadJs(u);if(g())return g()}catch(e){}}
-throw new Error("Could not load the WalletConnect library. Check your internet and try again.")}
+const P="@walletconnect/ethereum-provider",V="2.17.0",why=[],h=u=>{try{return new URL(u).hostname}catch(e){return u}};
+for(const u of[`https://cdn.jsdelivr.net/npm/${P}@${V}/dist/index.umd.js`,`https://unpkg.com/${P}@${V}/dist/index.umd.js`,`https://cdn.jsdelivr.net/npm/${P}@2/dist/index.umd.js`]){
+try{await loadJs(u);if(g())return g();why.push(h(u)+": loaded, no provider found")}catch(e){why.push(h(u)+": failed to load")}}
+for(const u of[`https://cdn.jsdelivr.net/npm/${P}@${V}/+esm`,`https://esm.sh/${P}@${V}`]){
+try{const m=await import(u),e=pick(m);if(e)return e;why.push(h(u)+" (esm): no provider in module")}catch(e){why.push(h(u)+" (esm): "+String(e&&e.message||"failed").slice(0,60))}}
+throw new Error("Could not load the WalletConnect library. "+why.join(" | "))}
 function wcShow(){const e=encodeURIComponent(WCU);
 wcBox().innerHTML='<div class="k">Choose your wallet app, approve the connection, then come back here:</div><div class="row"><button id="wc-mm">MetaMask</button><button id="wc-tw">Trust Wallet</button></div><button class="sec" id="wc-cp">Copy WalletConnect link (other wallets)</button>';
 $("wc-mm").onclick=()=>openL("https://metamask.app.link/wc?uri="+e);
