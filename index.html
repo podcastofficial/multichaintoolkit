@@ -565,12 +565,12 @@ const dog=new Promise((_,no)=>setTimeout(()=>{if(!WCU)no(new Error("No WalletCon
 try{await Promise.race([cp,dog])}catch(e){WCP=null;WCU="";throw e}
 wcBox().innerHTML="";wcTop();
 return WCP}
-$("wc-btn").onclick=async()=>{wcMode="top";const b=$("wc-btn");
+$("wc-btn").onclick=async()=>{wcMode="top";let err=0;const b=$("wc-btn");
 try{if(WCP&&WCP.session){await WCP.disconnect();WCP=null;WCU="";$("wc-top-box").innerHTML="";wcTop();return}
 const c=$("chain").value;if(c!=="bsc"&&c!=="eth"){$("wc-top-st").textContent="WalletConnect works for BSC and Ethereum. Pick one of them in Blockchain above (TRON needs the TronLink browser).";return}
 b.disabled=true;await wcGet(CH[c].id)}
-catch(e){$("wc-top-st").textContent="Error: "+(e&&e.message||e)}
-b.disabled=false;wcTop()};
+catch(e){err=1;$("wc-top-st").textContent="Error: "+(e&&e.message||e)}
+b.disabled=false;if(!err)wcTop()};
 const fnCur=()=>cFns[+$("f-sel").value];
 function fnForm(){const e=fnCur(),pay=/payable/i.test(e.stateMutability||"")||e.payable===true;
 $("f-in").innerHTML=(e.inputs||[]).map((i,k)=>`<label>${esc(i.name||"arg"+k)} (${esc(i.type)})</label><input type="text" class="f-a" placeholder="${esc(i.type)}">`).join("")+(pay?'<label for="f-v">'+(cEvmCh?CH[cEvmCh].sym:"TRX")+' to send (payable)</label><input type="number" id="f-v" value="0" min="0">':"");
