@@ -79,6 +79,7 @@ button:disabled{opacity:.45;cursor:default}
 </div>
 
 <div class="tabs" id="menu" role="tablist">
+  <button data-tab="actions"><span>⚡</span>Actions (Send &amp; Revoke)</button>
   <button data-tab="wallet"><span>👛</span>Wallet Analyzer</button>
   <button data-tab="contract"><span>📜</span>Contract Status</button>
   <button data-tab="explorer"><span>🔍</span>Filter Explorer</button>
@@ -106,7 +107,7 @@ button:disabled{opacity:.45;cursor:default}
 
 <!-- ============ CONTRACT ============ -->
 <section class="pane" id="contract">
-  <div class="card">
+  <div class="card"><div class="k" style="margin-bottom:8px"><b>Advanced tool.</b> For normal sending and revoking use the <b>Actions</b> tab.</div>
     <label for="c-addr">Contract address</label>
     <input id="c-addr" type="text" placeholder="T...">
     <label for="c-caller">Caller address (leave empty to use the contract owner)</label>
@@ -202,6 +203,51 @@ button:disabled{opacity:.45;cursor:default}
 </section>
 
 <!-- ============ ABOUT ============ -->
+<!-- ============ ACTIONS (simple mode) ============ -->
+<section class="pane" id="actions">
+  <div class="card" id="ac-guide">
+    <b>How to use (3 steps)</b>
+    <div class="item"><div class="k"><b>1.</b> Press <b>Connect wallet</b> and approve in your wallet app (MetaMask, Trust Wallet...).</div></div>
+    <div class="item"><div class="k"><b>2.</b> Choose <b>Send</b> or <b>Approvals</b> below and fill in the form.</div></div>
+    <div class="item"><div class="k"><b>3.</b> Press the button, open your wallet and <b>confirm</b>. Nothing happens without your confirmation, and this app never sees your keys.</div></div>
+    <div class="k" style="margin-top:8px">Pick <b>BNB Smart Chain</b> or <b>Ethereum</b> in Blockchain at the top first.</div>
+    <button class="sec" id="ac-got">Got it, hide this guide</button>
+  </div>
+  <div class="card">
+    <div class="k" id="ac-who">Wallet: not connected</div>
+    <button id="ac-conn">Connect wallet</button>
+  </div>
+  <div class="card">
+    <b>Send</b>
+    <div class="k">Send coins or tokens to another wallet. Always check the address, a sent transaction cannot be undone.</div>
+    <label for="ac-as">What to send</label>
+    <select id="ac-as"><option value="native">Coin (BNB or ETH)</option><option value="USDT">USDT</option><option value="USDC">USDC</option><option value="custom">Other token (paste address)</option></select>
+    <div id="ac-cw" style="display:none"><label for="ac-ct">Token contract address</label><input id="ac-ct" type="text" placeholder="0x..." autocomplete="off"></div>
+    <label for="ac-to">Send to (wallet address)</label>
+    <input id="ac-to" type="text" placeholder="0x..." autocomplete="off">
+    <label for="ac-am">Amount</label>
+    <input id="ac-am" type="text" inputmode="decimal" placeholder="0.0" autocomplete="off">
+    <button id="ac-send">Send</button>
+    <div id="ac-box"></div>
+    <div class="st" id="ac-st"></div>
+  </div>
+  <div class="card">
+    <b>Approvals (revoke permissions)</b>
+    <div class="k">Apps can get permission to spend your tokens. Cancel permissions you do not recognise or no longer use. You pay only a small network fee.</div>
+    <button id="ar-find">Find my approvals (Ethereum)</button>
+    <div class="k" style="margin-top:10px">Or check one by hand (works on BNB Smart Chain and Ethereum):</div>
+    <label for="ar-tk">Token</label>
+    <select id="ar-tk"><option value="USDT">USDT</option><option value="USDC">USDC</option><option value="custom">Other token (paste address)</option></select>
+    <div id="ar-cw" style="display:none"><label for="ar-ct">Token contract address</label><input id="ar-ct" type="text" placeholder="0x..." autocomplete="off"></div>
+    <label for="ar-sp">App / contract that has permission (spender)</label>
+    <input id="ar-sp" type="text" placeholder="0x..." autocomplete="off">
+    <button class="sec" id="ar-chk">Check permission</button>
+    <div id="ar-box"></div>
+    <div class="st" id="ar-st"></div>
+    <div id="ar-out"></div>
+  </div>
+</section>
+
 <section class="pane" id="about">
   <div class="card">
     <div class="big">Multi-Chain Toolkit</div>
@@ -265,6 +311,7 @@ button:disabled{opacity:.45;cursor:default}
 
 <nav id="bnav">
   <button data-go="home" class="on"><svg class="ic" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>Home</button>
+  <button data-go="actions"><svg class="ic" viewBox="0 0 24 24"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg>Actions</button>
   <button data-go="wallet"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h12v3"/><rect x="3" y="8" width="18" height="12" rx="3"/><circle cx="16.5" cy="14" r="1.3"/></svg>Wallet</button>
   <button data-go="contract"><svg class="ic" viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4"/><path d="M10 12h6M10 16h6"/></svg>Contract</button>
   <button data-go="explorer"><svg class="ic" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Explorer</button>
@@ -528,10 +575,12 @@ $("f-sel").onchange=fnForm;$("f-go").onclick=fnRun;fnForm()}
 const WC_ID="";/* Owner: paste your free Reown Project ID here (cloud.reown.com). Not a secret. */
 let WCP=null,WCU="";
 let wcMode="fn";
-const wcSt=t=>{if(wcMode==="top"){$("wc-top-st").textContent=t}else st("f-out",t)};
-const wcBox=()=>{if(wcMode==="top")return $("wc-top-box");let b=$("wc-box");if(!b){$("f-out").insertAdjacentHTML("beforebegin",'<div id="wc-box"></div>');b=$("wc-box")}return b};
+const wcIds=()=>wcMode==="top"?["wc-top-st","wc-top-box"]:wcMode==="ac"?["ac-st","ac-box"]:wcMode==="ar"?["ar-st","ar-box"]:null;
+const wcSt=t=>{const i=wcIds();if(i)$(i[0]).textContent=t;else st("f-out",t)};
+const wcBox=()=>{const i=wcIds();if(i)return $(i[1]);let b=$("wc-box");if(!b){$("f-out").insertAdjacentHTML("beforebegin",'<div id="wc-box"></div>');b=$("wc-box")}return b};
 function wcTop(){const ok=WCP&&WCP.session,a=ok&&WCP.accounts&&WCP.accounts[0];
 $("wc-btn").textContent=ok?"Disconnect wallet":"Connect wallet";
+const w=$("ac-who");if(w){w.textContent=ok?"Wallet connected: "+(a?a.slice(0,6)+"..."+a.slice(-4):""):window.ethereum?"Wallet browser detected.":"Wallet: not connected";$("ac-conn").style.display=ok||window.ethereum?"none":"block"}
 $("wc-top-st").textContent=ok?"Connected: "+(a?a.slice(0,6)+"..."+a.slice(-4):"wallet")+". You can now send transactions from the Contract tab.":"Not connected. Connect your wallet to send contract transactions on BSC or Ethereum."}
 const openL=(u,br)=>{if(!/^https?:/i.test(u))return;try{if(TG&&TG.openLink){br?TG.openLink(u,{try_browser:br}):TG.openLink(u);return}}catch(e){}window.open(u,"_blank")};
 const loadJs=src=>new Promise((ok,no)=>{const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>no(new Error("load"));document.head.appendChild(e)});
@@ -576,6 +625,98 @@ const c=$("chain").value;if(c!=="bsc"&&c!=="eth"){$("wc-top-st").textContent="Wa
 b.disabled=true;await wcGet(CH[c].id)}
 catch(e){err=1;$("wc-top-st").textContent="Error: "+(e&&e.message||e)}
 b.disabled=false;if(!err)wcTop()};
+/* ---- Actions: simple Send and Revoke (EVM: BSC, Ethereum) ---- */
+const AC_NAME={bsc:"BNB Smart Chain",eth:"Ethereum"},
+pad32=h=>String(h).replace(/^0x/,"").toLowerCase().padStart(64,"0"),
+isAddr=a=>/^0x[0-9a-fA-F]{40}$/.test(a||""),
+shortA=a=>a.slice(0,6)+"..."+a.slice(-4),
+toUnits=(v,d)=>{v=String(v).trim().replace(",",".");if(!/^\d+(\.\d+)?$/.test(v))throw new Error("Enter a valid amount.");const p=v.split("."),i=p[0],f=p[1]||"";if(f.length>d)throw new Error("Too many decimals (max "+d+").");const r=BigInt(i+f.padEnd(d,"0"));if(r<=0n)throw new Error("Amount must be more than 0.");return r},
+fromUnits=(b,d)=>{const s=b.toString().padStart(d+1,"0"),i=s.slice(0,s.length-d),f=s.slice(s.length-d).slice(0,8).replace(/0+$/,"");return f?i+"."+f:(i==="0"&&b>0n?"<0.00000001":i)},
+acTxt=x=>{let o="";for(let i=0;i<x.length;i+=2){const c=parseInt(x.slice(i,i+2),16);if(c>=32&&c<127)o+=String.fromCharCode(c)}return o.slice(0,12)},
+acStr=h=>{h=String(h||"").replace(/^0x/,"");if(!h)return"";try{if(h.length>=128){const n=parseInt(h.slice(64,128),16);return acTxt(h.slice(128,128+n*2))}return acTxt(h.replace(/(00)+$/,""))}catch(e){return""}},
+acOk=()=>{try{localStorage.setItem("acDone","1")}catch(e){}$("ac-guide").style.display="none"},
+acUrl=(ch,h)=>CH[ch].c(h).replace("/address/","/tx/");
+try{if(localStorage.getItem("acDone"))$("ac-guide").style.display="none"}catch(e){}
+$("ac-got").onclick=acOk;
+$("ac-conn").onclick=()=>{window.scrollTo(0,0);$("wc-btn").click()};
+async function acAsset(ch,kind,custom){
+if(kind==="native")return{sym:ch==="bsc"?"BNB":"ETH",dec:18,addr:null};
+if(kind==="custom"){if(!isAddr(custom))throw new Error("Enter a valid token contract address (0x...).");
+const d=await rpc(ch,"eth_call",[{to:custom,data:"0x313ce567"},"latest"]);if(!d||d==="0x")throw new Error("This address is not a token on "+AC_NAME[ch]+".");
+const dec=Number(BigInt(d));if(!(dec>=0&&dec<=36))throw new Error("Unsupported token.");
+let sym="token";try{sym=acStr(await rpc(ch,"eth_call",[{to:custom,data:"0x95d89b41"},"latest"]))||"token"}catch(e){}
+return{sym,dec,addr:custom}}
+const t=TOK[ch][kind];return{sym:kind,dec:t[1],addr:t[0]}}
+async function acBal(ch,owner,a){if(!a.addr)return BigInt(await rpc(ch,"eth_getBalance",[owner,"latest"]));
+return BigInt(await rpc(ch,"eth_call",[{to:a.addr,data:"0x70a08231"+pad32(owner)},"latest"]))}
+function acChain(){const ch=$("chain").value;if(ch!=="bsc"&&ch!=="eth")throw new Error("Pick BNB Smart Chain or Ethereum in Blockchain at the top. TRON and Solana are not supported here yet.");return ch}
+async function acMe(){let eth=window.ethereum;if(!eth){if(!(WCP&&WCP.session))throw new Error("Connect your wallet first: press Connect wallet.");eth=WCP}
+const me=eth===WCP?WCP.accounts&&WCP.accounts[0]:(await eth.request({method:"eth_requestAccounts"}))[0];if(!me)throw new Error("No wallet account found. Reconnect your wallet.");return{eth,me}}
+async function acEth(mode){const ch=acChain();wcMode=mode;const{eth,me}=await acMe(),want=CH[ch].id;
+let cid=parseInt(await eth.request({method:"eth_chainId"}),16);
+if(cid!==want){try{await eth.request({method:"wallet_switchEthereumChain",params:[{chainId:"0x"+want.toString(16)}]})}catch(x){}
+cid=parseInt(await eth.request({method:"eth_chainId"}),16);
+if(cid!==want)throw new Error("Please switch your wallet to "+AC_NAME[ch]+" and try again.")}
+return{eth,me,ch}}
+const acFail=(id,e)=>{const m=String(e&&e.message||e);st(id,m==="Cancelled"?"Cancelled.":"Error: "+m)};
+$("ac-as").onchange=()=>{$("ac-cw").style.display=$("ac-as").value==="custom"?"block":"none"};
+$("ac-send").onclick=async()=>{const b=$("ac-send");b.disabled=true;$("ac-box").innerHTML="";
+try{st("ac-st","Checking...");const{eth,me,ch}=await acEth("ac"),a=await acAsset(ch,$("ac-as").value,$("ac-ct").value.trim()),to=$("ac-to").value.trim();
+if(!isAddr(to))throw new Error("Enter a valid wallet address (0x and 40 characters).");
+if(/^0x0{40}$/i.test(to))throw new Error("That is the burn address. Funds sent there are lost.");
+if(a.addr&&to.toLowerCase()===a.addr.toLowerCase())throw new Error("That is the token contract itself. Funds sent there are lost.");
+const amt=toUnits($("ac-am").value,a.dec),bal=await acBal(ch,me,a);
+if(amt>bal)throw new Error("Not enough balance. You have "+fromUnits(bal,a.dec)+" "+a.sym+".");
+if(!await ask("Send "+fromUnits(amt,a.dec)+" "+a.sym+" to "+to+" on "+AC_NAME[ch]+"? It cannot be undone. Check the address."))throw new Error("Cancelled");
+const tx=a.addr?{from:me,to:a.addr,data:"0xa9059cbb"+pad32(to)+amt.toString(16).padStart(64,"0")}:{from:me,to,value:"0x"+amt.toString(16)};
+if(eth===WCP){wcMode="ac";wcOpen()}else st("ac-st","Confirm in your wallet...");
+const h=await eth.request({method:"eth_sendTransaction",params:[tx]});
+$("ac-box").innerHTML="";acOk();
+$("ac-st").innerHTML=/^0x[0-9a-fA-F]{64}$/.test(h)?'Sent. <a href="'+acUrl(ch,h)+'" target="_blank" rel="noopener">View transaction</a>':"Sent. Transaction: "+esc(h)}
+catch(e){acFail("ac-st",e)}
+b.disabled=false};
+/* ---- approvals ---- */
+$("ar-tk").onchange=()=>{$("ar-cw").style.display=$("ar-tk").value==="custom"?"block":"none"};
+const arRow=r=>`<div class="item"><b>${esc(r.sym)}</b><div class="k">App: <a href="${CH[r.ch].c(r.sp)}" target="_blank" rel="noopener">${shortA(r.sp)}</a></div><div class="k">Can spend: <b>${r.al>=2n**255n?"Unlimited":esc(fromUnits(r.al,r.dec))+" "+esc(r.sym)}</b></div><div class="ar"><button class="mini" data-rv="1" data-ch="${r.ch}" data-t="${r.tok}" data-s="${r.sp}" data-y="${esc(r.sym)}">Revoke</button></div></div>`;
+async function arAllow(ch,tok,me,sp){return BigInt(await rpc(ch,"eth_call",[{to:tok,data:"0xdd62ed3e"+pad32(me)+pad32(sp)},"latest"]))}
+$("ar-chk").onclick=async()=>{const b=$("ar-chk");b.disabled=true;$("ar-box").innerHTML="";$("ar-out").innerHTML="";
+try{st("ar-st","Checking...");const ch=acChain(),{me}=await acMe(),a=await acAsset(ch,$("ar-tk").value,$("ar-ct").value.trim()),sp=$("ar-sp").value.trim();
+if(!isAddr(sp))throw new Error("Enter the spender address (0x and 40 characters).");
+const al=await arAllow(ch,a.addr,me,sp);
+if(al===0n){st("ar-st","No permission: this app cannot spend your "+a.sym+".");return}
+st("ar-st","This app has permission to spend your "+a.sym+":");$("ar-out").innerHTML=arRow({ch,tok:a.addr,sym:a.sym,dec:a.dec,sp,al})}
+catch(e){acFail("ar-st",e)}
+b.disabled=false};
+$("ar-find").onclick=async()=>{const b=$("ar-find");b.disabled=true;$("ar-box").innerHTML="";$("ar-out").innerHTML="";
+try{st("ar-st","Looking up your approvals...");const ch=acChain(),{me}=await acMe();
+if(ch!=="eth")throw new Error("Auto-find needs a paid Etherscan plan on BNB Smart Chain. Use the manual check below, or switch to Ethereum.");
+const k=$("x-key").value.trim();if(!k)throw new Error("Enter your Etherscan API key (Blockchain card at the top).");
+const T0="0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925",map={};
+for(let p=1;p<=5;p++){const j=await(await fetch(`https://api.etherscan.io/v2/api?chainid=${CH[ch].id}&module=logs&action=getLogs&fromBlock=0&toBlock=latest&topic0=${T0}&topic0_1_opr=and&topic1=0x${pad32(me)}&page=${p}&offset=1000&apikey=${k}`)).json();
+const l=Array.isArray(j.result)?j.result:[];if(!l.length){if(j.status!=="1"&&!/no records/i.test(j.message||"")&&typeof j.result==="string")throw new Error(j.result);break}
+for(const g of l){if(!g.topics||g.topics.length!==3)continue;const sp="0x"+g.topics[2].slice(26),key=g.address.toLowerCase()+"|"+sp.toLowerCase(),o=parseInt(g.blockNumber,16)*1e6+parseInt(g.logIndex||"0x0",16);
+if(!map[key]||o>map[key].o)map[key]={o,tok:g.address,sp,v:BigInt(g.data&&g.data!=="0x"?g.data:"0x0")}}
+if(l.length<1000)break;await sleep(300)}
+const cand=Object.values(map).filter(x=>x.v>0n).sort((a,b)=>b.o-a.o).slice(0,40),rows=[];
+for(let i=0;i<cand.length;i++){st("ar-st",`Checking ${i+1}/${cand.length}...`);const c=cand[i];
+try{const al=await arAllow(ch,c.tok,me,c.sp);if(al>0n){let sym=c.tok.slice(0,6)+"...",dec=18;
+try{sym=acStr(await rpc(ch,"eth_call",[{to:c.tok,data:"0x95d89b41"},"latest"]))||sym}catch(e){}
+try{dec=Number(BigInt(await rpc(ch,"eth_call",[{to:c.tok,data:"0x313ce567"},"latest"])))}catch(e){}
+rows.push({ch,tok:c.tok,sym,dec:dec>=0&&dec<=36?dec:18,sp:c.sp,al})}}catch(e){}
+await sleep(150)}
+st("ar-st",rows.length?`${rows.length} active permission${rows.length>1?"s":""} found. Revoke any you do not recognise:`:"No active permissions found. Only the latest 40 approvals are checked.");
+$("ar-out").innerHTML=rows.map(arRow).join("")}
+catch(e){acFail("ar-st",e)}
+b.disabled=false};
+$("ar-out").onclick=async e=>{const t=e.target.closest("[data-rv]");if(!t)return;t.disabled=true;$("ar-box").innerHTML="";
+try{const{eth,me,ch}=await acEth("ar");if(ch!==t.dataset.ch)throw new Error("Switch Blockchain at the top to "+AC_NAME[t.dataset.ch]+" first.");
+const tok=t.dataset.t,sp=t.dataset.s,y=t.dataset.y;
+if(!await ask("Revoke: "+shortA(sp)+" will no longer be able to spend your "+y+". You pay a small network fee."))throw new Error("Cancelled");
+if(eth===WCP){wcMode="ar";wcOpen()}else st("ar-st","Confirm in your wallet...");
+const h=await eth.request({method:"eth_sendTransaction",params:[{from:me,to:tok,data:"0x095ea7b3"+pad32(sp)+"0".repeat(64)}]});
+$("ar-box").innerHTML="";acOk();
+$("ar-st").innerHTML=/^0x[0-9a-fA-F]{64}$/.test(h)?'Revoke sent. <a href="'+acUrl(ch,h)+'" target="_blank" rel="noopener">View transaction</a>':"Revoke sent."}
+catch(e){acFail("ar-st",e);t.disabled=false}};
 const fnCur=()=>cFns[+$("f-sel").value];
 function fnForm(){const e=fnCur(),pay=/payable/i.test(e.stateMutability||"")||e.payable===true;
 $("f-in").innerHTML=(e.inputs||[]).map((i,k)=>`<label>${esc(i.name||"arg"+k)} (${esc(i.type)})</label><input type="text" class="f-a" placeholder="${esc(i.type)}">`).join("")+(pay?'<label for="f-v">'+(cEvmCh?CH[cEvmCh].sym:"TRX")+' to send (payable)</label><input type="number" id="f-v" value="0" min="0">':"");
