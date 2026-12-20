@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1a1738"/><stop offset="1" stop-color="#0b0a1a"/></linearGradient>
+<linearGradient id="ring" gradientUnits="userSpaceOnUse" x1="60" y1="60" x2="450" y2="450"><stop offset="0" stop-color="#627eea"/><stop offset=".35" stop-color="#f3ba2f"/><stop offset=".7" stop-color="#14f195"/><stop offset="1" stop-color="#eb0029"/></linearGradient>
+<linearGradient id="sol" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#9945ff"/><stop offset="1" stop-color="#14f195"/></linearGradient>
+<radialGradient id="core" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#cfe3ff"/></radialGradient>
+<filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<circle cx="256" cy="256" r="256" fill="url(#bg)"/>
+<circle cx="256" cy="256" r="170" fill="none" stroke="url(#ring)" stroke-width="8" opacity=".9"/>
+<g stroke="url(#ring)" stroke-width="10" stroke-linecap="round" filter="url(#glow)">
+<line x1="256" y1="256" x2="256" y2="100"/><line x1="256" y1="256" x2="412" y2="256"/>
+<line x1="256" y1="256" x2="256" y2="412"/><line x1="256" y1="256" x2="100" y2="256"/>
+</g>
+<!-- ETH top -->
+<g transform="translate(256 86)" filter="url(#glow)">
+<circle r="48" fill="#627eea"/>
+<polygon points="0,-26 16,2 0,10 -16,2" fill="#fff"/>
+<polygon points="0,15 16,5 0,28 -16,5" fill="#fff" opacity=".8"/>
+</g>
+<!-- BNB right -->
+<g transform="translate(426 256)" filter="url(#glow)">
+<circle r="48" fill="#f3ba2f"/>
+<g fill="#0b0a1a">
+<polygon points="0,-9 9,0 0,9 -9,0"/>
+<polygon points="0,-30 8,-22 0,-14 -8,-22"/><polygon points="0,30 8,22 0,14 -8,22"/>
+<polygon points="-30,0 -22,-8 -14,0 -22,8"/><polygon points="30,0 22,-8 14,0 22,8"/>
+</g>
+</g>
+<!-- SOL bottom -->
+<g transform="translate(256 426)" filter="url(#glow)">
+<circle r="48" fill="url(#sol)"/>
+<g fill="#fff">
+<polygon points="-14,-22 22,-22 14,-12 -22,-12"/>
+<polygon points="-22,-5 14,-5 22,5 -14,5"/>
+<polygon points="-14,12 22,12 14,22 -22,22"/>
+</g>
+</g>
+<!-- TRX left -->
+<g transform="translate(86 256)" filter="url(#glow)">
+<circle r="48" fill="#eb0029"/>
+<polygon points="-22,-18 22,-18 0,26" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
+<line x1="-22" y1="-18" x2="2" y2="2" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+</g>
+<circle cx="256" cy="256" r="52" fill="url(#core)" filter="url(#glow)"/>
+<path d="M256 226 L282 256 L256 286 L230 256 Z" fill="#0b0a1a"/>
+</svg>
