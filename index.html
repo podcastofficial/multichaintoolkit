@@ -833,8 +833,8 @@ if(d<0){e.dep+=-d/1000;e.depCount++}else{e.rec+=d/1000;e.recCount++}touch(e,(t.b
 note="Solana is heuristic: the wallet's SOL balance change per transaction is credited to the first non-system program called. Swaps and rent can skew the numbers."
 }else if(ch==="bsc"){
 const nk=$("n-key").value.trim();if(!nk)throw new Error("Enter a NodeReal BSC API key (free at nodereal.io). Etherscan no longer serves BSC on its free plan.");
-const url="https://bsc-mainnet.nodereal.io/v1/"+nk,lc=addr.toLowerCase(),
-rpc=async(method,params)=>{for(let i=0;i<5;i++){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+const url=/^https?:\/\//i.test(nk)?nk.replace(/\/+$/,""):"https://bsc-mainnet.nodereal.io/v1/"+nk,lc=addr.toLowerCase(),
+rpc=async(method,params)=>{for(let i=0;i<5;i++){let r;try{r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})})}catch(x){throw new Error("Could not reach NodeReal (Failed to fetch). Check that the key is correct and your internet works.")}
 if(r.status===429){await sleep(900*(i+1));continue}
 const j=await r.json();if(j.error){if(/limit|rate|exceed|too many/i.test(j.error.message||"")){await sleep(900*(i+1));continue}throw new Error("NodeReal: "+(j.error.message||"request failed"))}return j.result}
 throw new Error("NodeReal rate limit reached. Wait a minute or lower Max pages.")},
