@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multi-Chain Toolkit</title>
+<meta name="theme-color" content="#050706">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#050706;--card:#0c110e;--bd:#1c3326;--fg:#f4f4f4;--mut:#a9b3ad;--g:#2fe082;--r:#ff4d4d}
+*{box-sizing:border-box}
+body{margin:0;padding:14px;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;color-scheme:dark}
+h1{font-size:20px;margin:0 0 2px;color:var(--g)}
+.sub{color:var(--mut);margin-bottom:12px;font-size:13px}
+.tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--bd);margin-bottom:12px}
+.tabs button{flex:0 0 auto;white-space:nowrap;margin:0;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--mut);padding:10px 12px;font-weight:600;font-size:12px;line-height:1.2}
+.tabs button.on{color:var(--g);border-bottom-color:var(--g)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:12px}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+input[type=text],input[type=password],input[type=number],select,button{width:100%;padding:10px;border-radius:6px;border:1px solid var(--bd);background:#000;color:var(--fg);font:inherit}
+input:focus,button:focus-visible{outline:2px solid var(--g);outline-offset:1px}
+button{background:var(--g);color:#000;border:0;font-weight:700;margin-top:10px;cursor:pointer}
+button.sec{background:transparent;color:var(--fg);border:1px solid var(--g)}
+button:disabled{opacity:.45;cursor:default}
+.row{display:flex;gap:8px}.row>div{flex:1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;gap:8px;align-items:center;margin:8px 0;font-size:13px}
+.chk input{width:18px;height:18px;accent-color:var(--g)}
+.item,.stat{border:1px solid var(--bd);border-radius:6px;padding:10px;margin-bottom:8px;background:#000}
+.stat{margin:0}.stat .v{font-size:17px;font-weight:700;word-break:break-word}
+.item a{color:var(--g);word-break:break-all;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.item b{display:block;word-break:break-all}
+.k{color:var(--mut);font-size:12px;margin-top:2px;word-break:break-word}
+.big{font-size:20px;font-weight:700}
+.pos{color:var(--g)}.neg{color:var(--r)}
+.rej{opacity:.8;border-style:dashed;border-color:var(--r)}
+.mini{width:auto;margin:0 0 0 6px;padding:3px 10px;font-size:12px}
+.ar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px}
+.st{color:var(--mut);margin:8px 0;white-space:pre-line}
+.pane{display:none}.pane.on{display:block}
+</style>
+</head>
+<body>
+<h1>Multi-Chain Toolkit</h1>
+<div class="sub">Read-only analysis of public blockchain data on TRON, BSC, Ethereum and Solana. Filters are heuristics, not guarantees.</div>
+
+<div class="card">
+  <label for="chain">Blockchain</label>
+  <select id="chain"><option value="tron">TRON</option><option value="bsc">BNB Smart Chain (BSC)</option><option value="eth">Ethereum</option><option value="sol">Solana</option></select>
+  <div id="x-wrap" style="display:none"><label for="x-key">Etherscan API key (one free key covers Ethereum and BSC)</label><input id="x-key" type="password" placeholder="Etherscan V2 API key"></div>
+  <div id="s-wrap" style="display:none"><label for="s-rpc">Solana RPC URL (optional, your own RPC avoids rate limits)</label><input id="s-rpc" type="text" placeholder="https://api.mainnet-beta.solana.com"></div>
+</div>
+<div class="card">
+  <label for="key">TronGrid API key (TRON only, strongly recommended)</label>
+  <input id="key" type="password" placeholder="TRON-PRO-API-KEY">
+</div>
+
+<div class="tabs" role="tablist">
+  <button class="on" data-tab="wallet">Wallet Analyzer</button>
+  <button data-tab="contract">Contract Status</button>
+  <button data-tab="explorer">Filter Explorer</button>
+  <button data-tab="deployer">Deployer Finder</button>
+  <button data-tab="details">Details</button>
+  <button data-tab="alerts">Alerts</button>
+</div>
+
+<!-- ============ WALLET ============ -->
+<section class="pane on" id="wallet">
+  <div class="card">
+    <label for="w-addr">Wallet address (public)</label>
+    <input id="w-addr" type="text" placeholder="T...">
+    <div class="row">
+      <div><label for="w-pages">Max pages (x200 tx TRON, x1000 EVM, x20 Solana)</label><input id="w-pages" type="number" value="5" min="1" max="50"></div>
+      <div><label for="w-min">Min deposit filter (native coin)</label><input id="w-min" type="number" value="0"></div>
+    </div>
+    <button id="w-go">Analyze wallet</button>
+    <button class="sec" id="w-csv" disabled>Download CSV</button>
+  </div>
+  <div class="st" id="w-st"></div><div id="w-sum"></div><div id="w-out"></div>
+</section>
+
+<!-- ============ CONTRACT ============ -->
+<section class="pane" id="contract">
+  <div class="card">
+    <label for="c-addr">Contract address</label>
+    <input id="c-addr" type="text" placeholder="T...">
+    <label for="c-caller">Caller address (leave empty to use the contract owner)</label>
+    <input id="c-caller" type="text" placeholder="optional">
+    <button id="c-go">Load contract data</button>
+  </div>
+  <div class="st" id="c-st"></div><div id="c-sum"></div>
+  <div id="c-ctl" style="display:none">
+    <input id="c-search" type="text" placeholder="Search by UID or address">
+    <div class="grid" style="margin-top:8px">
+      <button class="sec" id="c-copy" style="margin-top:0">Copy all addresses</button>
+      <button class="sec" id="c-txt" style="margin-top:0">Addresses TXT</button>
+      <button class="sec" id="c-json" style="margin-top:0">Full data JSON</button>
+      <button class="sec" id="c-csv" style="margin-top:0">Download CSV</button>
+    </div>
+    <div class="k" id="c-msg" style="margin:6px 0 10px"></div>
+  </div>
+  <div id="c-out"></div>
+</section>
+
+<!-- ============ EXPLORER ============ -->
+<section class="pane" id="explorer">
+  <div class="card">
+    <div class="row">
+      <div><label for="e-y1">Year from</label><input id="e-y1" type="number" value="2018"></div>
+      <div><label for="e-y2">Year to</label><input id="e-y2" type="number" value="2018"></div>
+    </div>
+    <div class="row">
+      <div><label for="e-bal">Min balance (TRX)</label><input id="e-bal" type="number" value="0"></div>
+      <div><label for="e-pages">Pages (x50)</label><input id="e-pages" type="number" value="5" min="1" max="60"></div>
+    </div>
+    <label for="e-start">Start page (0 = auto-skip to "Year from")</label>
+    <input id="e-start" type="number" value="0" min="0">
+    <div id="e-evm" style="display:none"><label for="e-blocks">Blocks to scan (BSC / Ethereum)</label><input id="e-blocks" type="number" value="300" min="10" max="5000"><label for="e-from">Start block (0 = latest)</label><input id="e-from" type="number" value="0" min="0"></div>
+  </div>
+  <div class="card">
+    <b>Filters</b>
+    <div class="chk"><input type="checkbox" id="e-sim" checked><span>Only invest / withdraw / referral style contracts</span></div>
+    <div class="chk"><input type="checkbox" id="e-game" checked><span>Exclude gaming, lottery and casino contracts</span></div>
+    <div class="chk"><input type="checkbox" id="e-back" checked><span>Exclude contracts with owner / admin / destroy functions</span></div>
+    <label for="e-dorm">Dormant: last transaction at least this many days ago (0 = filter off)</label>
+    <input type="number" id="e-dorm" value="90" min="0">
+    <div class="chk"><input type="checkbox" id="e-abi" checked><span>Skip contracts without a published ABI</span></div>
+    <div class="chk"><input type="checkbox" id="e-rej" checked><span>Show rejected contracts with the reason</span></div>
+    <button id="e-go">Start scan</button>
+    <button class="sec" id="e-next" disabled>Scan next pages</button>
+    <button class="sec" id="e-csv" disabled>Download CSV</button>
+  </div>
+  <div class="st" id="e-st"></div><div id="e-out"></div>
+</section>
+
+<!-- ============ DEPLOYER ============ -->
+<section class="pane" id="deployer">
+  <div class="card">
+    <label for="d-mode">What do you want to find?</label>
+    <select id="d-mode"><option value="scan">Scan contracts by year: no address needed</option><option value="c2w">Contract: find its deployer wallet</option><option value="w2c">Wallet: list the contracts it deployed</option></select>
+    <div id="d-yr" class="row"><div><label for="d-y1">Year from</label><input id="d-y1" type="number" value="2026"></div><div><label for="d-y2">Year to</label><input id="d-y2" type="number" value="2026"></div></div>
+    <label for="d-addr">Address (uses the blockchain selected at the top)</label>
+    <input id="d-addr" type="text" placeholder="Contract or wallet address">
+    <label for="d-pages">Max pages (scan mode: 50 contracts TRON or 100 blocks EVM per page; wallet mode: x200 tx TRON, x1000 tx EVM)</label>
+    <input id="d-pages" type="number" value="5" min="1" max="50">
+    <div class="row"><div><label for="d-min">Min contract balance (0 = off)</label><input id="d-min" type="number" value="0" min="0"></div>
+    <div><label for="d-max">Max contract balance (0 = off)</label><input id="d-max" type="number" value="0" min="0"></div></div>
+    <label for="d-tmin">Min stablecoin balance (USDT + USDC, 0 = off)</label><input id="d-tmin" type="number" value="0" min="0">
+    <label for="d-name">Name contains (TRON contracts only)</label>
+    <input id="d-name" type="text" placeholder="e.g. invest">
+    <div class="chk"><input type="checkbox" id="d-pos"><span>Only contracts with a balance above 0</span></div>
+    <div class="chk"><input type="checkbox" id="d-sort" checked><span>Sort results by balance (high to low)</span></div>
+    <div class="k">Balances are in the selected chain's coin (TRX, BNB, ETH, SOL). Stablecoins means USDT + USDC. Filters apply to Scan and Wallet modes.</div>
+    <button id="d-go">Find</button>
+  </div>
+  <div class="st" id="d-st"></div>
+  <div id="d-ctl" style="display:none"><div class="grid">
+    <button class="sec" id="d-cw" style="margin-top:0">Copy all wallets</button>
+    <button class="sec" id="d-cc" style="margin-top:0">Copy all contracts</button>
+    <button class="sec" id="d-cb" style="margin-top:0">Copy wallet + contract pairs</button>
+    <button class="sec" id="d-csv" style="margin-top:0">Save CSV file</button>
+    <button class="sec" id="d-txt" style="margin-top:0">Save wallets TXT</button>
+    <button class="sec" id="d-json" style="margin-top:0">Save JSON file</button></div>
+    <div class="k" id="d-msg" style="margin:6px 0 10px"></div></div>
+  <div id="d-out"></div>
+</section>
+
+<!-- ============ DETAILS ============ -->
+<section class="pane" id="details">
+  <div class="card">
+    <label for="dt-addr">Wallet or contract address (uses the blockchain selected at the top)</label>
+    <input id="dt-addr" type="text" placeholder="Address">
+    <button id="dt-go">Show details</button>
+  </div>
+  <div class="st" id="dt-st"></div><div id="dt-out"></div>
+</section>
+
+<!-- ============ ALERTS ============ -->
+<section class="pane" id="alerts">
+  <div class="card">
+    <label for="al-addr">Address to watch (uses the blockchain selected at the top)</label>
+    <input id="al-addr" type="text" placeholder="Wallet or contract address">
+    <label for="al-lab">Label (optional)</label>
+    <input id="al-lab" type="text" placeholder="e.g. suspicious contract">
+    <div class="row"><div><label for="al-th">Alert if change is bigger than (coin units, 0 = any)</label><input id="al-th" type="number" value="0" min="0"></div>
+    <div><label for="al-int">Check every</label><select id="al-int"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="300">5 minutes</option></select></div></div>
+    <div class="chk"><input type="checkbox" id="al-snd" checked><span>Sound and vibration on alert</span></div>
+    <button id="al-add">Add to watchlist</button>
+    <button class="sec" id="al-go">Start monitoring</button>
+    <div class="k" style="margin-top:8px">Alerts fire on balance changes (coin, USDT, USDC) and new activity. They work only while this app is open. Up to 10 addresses.</div>
+  </div>
+  <div class="st" id="al-st"></div>
+  <b>Watchlist</b><div id="al-list"></div>
+  <b>Alert log</b><div id="al-log"></div>
+</section>
+
+<script>
+const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),trx=v=>Number(v)/1e6,
+fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:2}),
+dMs=ms=>ms?new Date(ms).toISOString().slice(0,10):"-",
+dS=s=>Number(s)?new Date(Number(s)*1000).toISOString().slice(0,10):"-",
+st=(id,t)=>{$(id).textContent=t},TA=/^T[1-9A-HJ-NP-Za-km-z]{33}$/,
+esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const TG=window.Telegram&&window.Telegram.WebApp,inTG=!!(TG&&TG.initData);
+function save(name,text,type){
+if(inTG){copyText(text).then(ok=>{const m=(ok?"The content was copied to your clipboard. ":"")+"File downloads are limited inside Telegram. Use the Open in browser button at the top to save "+name+".";TG.showAlert?TG.showAlert(m):alert(m)});return}
+const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click()}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
+const ta=document.createElement("textarea");ta.value=t;ta.style.cssText="position:fixed;opacity:0";document.body.appendChild(ta);ta.select();
+let ok=false;try{ok=document.execCommand("copy")}catch(e){}document.body.removeChild(ta);return ok}
+
+/* tabs */
+document.querySelector(".tabs").onclick=e=>{const b=e.target.closest("[data-tab]");if(!b)return;
+document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
+document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id===b.dataset.tab))};
+
+/* sha256 + base58check (hex 41... -> T...) */
+const K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
+function sha256(data){const h=new Uint32Array([0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19]);
+const l=data.length,pl=((l+9+63)>>6)<<6,m=new Uint8Array(pl);m.set(data);m[l]=0x80;
+const dv=new DataView(m.buffer);dv.setUint32(pl-4,(l*8)>>>0);dv.setUint32(pl-8,Math.floor(l*8/4294967296));const w=new Uint32Array(64);
+for(let o=0;o<pl;o+=64){for(let i=0;i<16;i++)w[i]=dv.getUint32(o+i*4);
+for(let i=16;i<64;i++){const a=w[i-15],b=w[i-2];w[i]=(w[i-16]+(((a>>>7)|(a<<25))^((a>>>18)|(a<<14))^(a>>>3))+w[i-7]+(((b>>>17)|(b<<15))^((b>>>19)|(b<<13))^(b>>>10)))>>>0}
+let [a,b,c,d,e,f,g,hh]=h;
+for(let i=0;i<64;i++){const t1=(hh+(((e>>>6)|(e<<26))^((e>>>11)|(e<<21))^((e>>>25)|(e<<7)))+((e&f)^(~e&g))+K[i]+w[i])>>>0;
+const t2=((((a>>>2)|(a<<30))^((a>>>13)|(a<<19))^((a>>>22)|(a<<10)))+((a&b)^(a&c)^(b&c)))>>>0;
+hh=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b;b=a;a=(t1+t2)>>>0}
+h[0]+=a;h[1]+=b;h[2]+=c;h[3]+=d;h[4]+=e;h[5]+=f;h[6]+=g;h[7]+=hh}
+const out=new Uint8Array(32),od=new DataView(out.buffer);for(let i=0;i<8;i++)od.setUint32(i*4,h[i]);return out}
+const B58="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz",b58c={};
+function hexToBase58(hex){if(b58c[hex])return b58c[hex];
+const by=Uint8Array.from(hex.match(/../g).map(x=>parseInt(x,16))),ck=sha256(sha256(by)).slice(0,4),full=new Uint8Array(by.length+4);full.set(by);full.set(ck,by.length);
+const dg=[0];for(const x of full){let c=x;for(let j=0;j<dg.length;j++){c+=dg[j]<<8;dg[j]=c%58;c=(c/58)|0}while(c){dg.push(c%58);c=(c/58)|0}}
+let s="";for(const x of full){if(x===0)s+="1";else break}return(b58c[hex]=s+dg.reverse().map(d=>B58[d]).join(""))}
+
+/* API helpers */
+const hdr=post=>{const h={Accept:"application/json"};if(post)h["Content-Type"]="application/json";const k=$("key").value.trim();if(k)h["TRON-PRO-API-KEY"]=k;return h};
+async function grid(path,body){const o=body?{method:"POST",headers:hdr(1),body:JSON.stringify(body)}:{headers:hdr()};
+for(let t=0;t<4;t++){const r=await fetch("https://api.trongrid.io"+path,o);if(r.status===429){await sleep(1200*(t+1));continue}
+if(!r.ok)throw new Error("TronGrid HTTP "+r.status);return r.json()}throw new Error("TronGrid rate limit (429)")}
+const HOSTS=["https://apilist.tronscanapp.com","https://apilist.tronscan.org","https://api.tronscan.org"];
+async function tronscan(path){let last="";for(const h of HOSTS){try{const r=await fetch(h+path);if(r.ok)return await r.json();last=h+" HTTP "+r.status}catch(e){last=h+" "+e.message+" (blocked / CORS / network)"}}throw new Error(last)}
+const delay=()=>$("key").value.trim()?130:1000;
+
+/* ================= WALLET ================= */
+let wRes=[];
+$("w-go").onclick=async()=>{
+const addr=$("w-addr").value.trim(),ch=$("chain").value;
+if(ch!=="tron"){const ok=ch==="sol"?/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr):/^0x[0-9a-fA-F]{40}$/.test(addr);if(!ok){st("w-st","Enter a valid "+(ch==="sol"?"Solana":"0x")+" address.");return}return wOther(addr,ch)}
+if(!TA.test(addr)){st("w-st","Enter a valid T... address.");return}
+const maxPages=+$("w-pages").value,minTrx=+$("w-min").value;
+$("w-go").disabled=true;$("w-out").innerHTML="";$("w-sum").innerHTML="";wRes=[];
+const map={},ent=c=>map[c]||(map[c]={contract:c,dep:0,depCount:0,rec:0,recCount:0,first:0,last:0}),
+touch=(e,ts)=>{if(ts){e.first=e.first?Math.min(e.first,ts):ts;e.last=Math.max(e.last,ts)}};
+let note="",total=0;
+try{
+let fp="";
+for(let p=0;p<maxPages;p++){
+st("w-st",`Transactions page ${p+1}/${maxPages} (finding deposits)...`);
+const j=await grid(`/v1/accounts/${addr}/transactions?limit=200&only_confirmed=true&order_by=block_timestamp,desc${fp?"&fingerprint="+fp:""}`);
+const list=j.data||[];total+=list.length;
+for(const tx of list){
+const c=tx.raw_data&&tx.raw_data.contract&&tx.raw_data.contract[0];
+if(!c||c.type!=="TriggerSmartContract")continue;
+if(tx.ret&&tx.ret[0]&&tx.ret[0].contractRet!=="SUCCESS")continue;
+const v=c.parameter.value,cv=Number(v.call_value||0);
+if(!cv||hexToBase58(v.owner_address)!==addr)continue;
+const e=ent(hexToBase58(v.contract_address));e.dep+=cv;e.depCount++;touch(e,tx.block_timestamp)}
+fp=j.meta&&j.meta.fingerprint;if(!fp||!list.length)break;await sleep(delay()===130?150:1000)}
+try{let got=0;
+for(let p=0;p<maxPages*4;p++){
+st("w-st",`Internal tx page ${p+1} (TRX received from contracts)...`);
+const j=await tronscan(`/api/internal-transaction?limit=50&start=${p*50}&address=${addr}`),list=j.data||[];
+if(!list.length)break;
+for(const r of list){
+const from=r.from||r.transferFromAddress||r.from_address||r.fromAddress,to=r.to||r.transferToAddress||r.to_address||r.toAddress,
+val=Number(r.callValue??r.call_value??r.amount??r.value??0),ts=r.timestamp||r.block_timestamp||r.blockTimestamp;
+if(!from||to!==addr||!val||r.rejected===true||r.isRejected===true)continue;
+const e=ent(from);e.rec+=val;e.recCount++;touch(e,ts);got++}
+await sleep(400)}
+if(!got)note="Money received from contracts (internal tx) could not be parsed or does not exist. Only deposits are shown."
+}catch(e){note="Internal tx fetch failed ("+e.message+"). Only deposits are shown, so received will read 0."}
+wRes=Object.values(map).filter(e=>trx(e.dep)>=minTrx||e.rec>0).sort((a,b)=>b.dep-a.dep);
+wRender(note,total)
+}catch(e){st("w-st","Error: "+e.message)}
+$("w-go").disabled=false};
+$("w-csv").onclick=()=>save("wallet_report.csv",["contract,deposited,deposit_count,received,receive_count,net,first,last"].concat(wRes.map(e=>[e.contract,trx(e.dep),e.depCount,trx(e.rec),e.recCount,trx(e.rec-e.dep),dMs(e.first),dMs(e.last)].join(","))).join("\n"),"text/csv");
+
+/* ================= CONTRACT ================= */
+let users=[];
+const pad=n=>BigInt(n).toString(16).padStart(64,"0"),words=h=>h.match(/.{64}/g)||[],big=w=>BigInt("0x"+w),addrOf=w=>hexToBase58("41"+w.slice(24));
+async function call(contract,caller,sel,param){
+const j=await grid("/wallet/triggerconstantcontract",{owner_address:caller,contract_address:contract,function_selector:sel,parameter:param||"",visible:true});
+if(!j.result||j.result.result!==true||!j.constant_result||!j.constant_result[0])throw new Error(sel+" failed (reverted or function missing)");
+return j.constant_result[0]}
+const uint=async(c,f,s)=>big(words(await call(c,f,s))[0]);
+$("c-go").onclick=async()=>{
+const c=$("c-addr").value.trim();
+if(!TA.test(c)){st("c-st","Enter a valid contract address.");return}
+$("c-go").disabled=true;$("c-out").innerHTML="";$("c-sum").innerHTML="";users=[];
+try{
+st("c-st","Reading contract basics...");
+let caller=$("c-caller").value.trim()||c,owner="";
+try{owner=addrOf(words(await call(c,c,"owner()"))[0])}catch(e){}
+if(!$("c-caller").value.trim()&&owner)caller=owner;
+const balance=await uint(c,caller,"getBalance()"),
+read=async s=>{try{return await uint(c,caller,s)}catch(e){return null}},
+totalInv=await read("totalInvestments_()"),snap=await read("contract_balance()"),limit=await read("CONTRACT_LIMIT()"),
+interest=await read("PLAN_INTEREST()"),term=await read("PLAN_TERM()"),
+latest=Number(await uint(c,caller,"latestReferrerCode()")),first=1000,count=Math.min(latest-first+1,3000);
+let totDiv=0n,totRe=0n,totRef=0n,divOk=true;
+for(let uid=first;uid<first+count;uid++){
+st("c-st",`Reading user ${uid-first+1}/${count}...`);
+try{
+const w=words(await call(c,caller,"uid2Investor(uint256)",pad(uid))),
+u={uid,addr:addrOf(w[0]),checkpoint:w[1]?big(w[1]):0n,refEarn:big(w[2]),availRef:big(w[3]),reinvest:big(w[4]),referrer:Number(big(w[5])),plans:Number(big(w[6])),div:0n};
+await sleep(delay());
+if(divOk&&u.plans>0){try{const iw=words(await call(c,caller,"getInvestorInfoByUID(uint256)",pad(uid))),off=Number(big(iw[9]))/32,len=Number(big(iw[off]));
+for(let i=1;i<=len;i++)u.div+=big(iw[off+i])}catch(e){divOk=false}await sleep(delay())}
+u.claim=u.reinvest+u.availRef+u.div;totDiv+=u.div;totRe+=u.reinvest;totRef+=u.availRef;users.push(u)
+}catch(e){}}
+const claims=totDiv+totRe+totRef,cov=claims>0n?Number(balance)/Number(claims)*100:0;
+let maxNow=null;if(snap!==null&&limit!==null){const fl=snap*limit/1000n;maxNow=balance>fl?balance-fl:0n}
+const S=(k,v,cl)=>`<div class="stat"><div class="k">${k}</div><div class="v ${cl||""}">${v}</div></div>`;
+$("c-sum").innerHTML=`<div class="card"><div class="grid">
+${S("Contract balance",fmt(trx(balance))+" TRX","pos")}
+${S("Total deposits (lifetime)",totalInv!==null?fmt(trx(totalInv))+" TRX":"-")}
+${S("Total users",users.length)}
+${S("Reinvest wallets total",fmt(trx(totRe))+" TRX")}
+${S("Referral earnings pending",fmt(trx(totRef))+" TRX")}
+${S("Plan dividends pending",divOk?fmt(trx(totDiv))+" TRX":"could not read")}
+${S("Total claims",fmt(trx(claims))+" TRX","neg")}
+${S("Balance / claims",cov.toFixed(2)+"%",cov>=100?"pos":"neg")}
+${S("Daily snapshot",snap!==null?fmt(trx(snap))+" TRX":"-")}
+${S("Max withdrawable now (per limit)",maxNow!==null?fmt(trx(maxNow))+" TRX":"-")}</div>
+<div class="k" style="margin-top:10px">Owner: ${owner||"not found"} | Plan: ${interest!==null?Number(interest)/10+"% daily":"-"}, ${term!==null?Number(term)/86400+" days":"-"} | Withdraw limit: ${limit!==null?Number(limit)/10+"% of snapshot":"-"}</div>
+<div class="k">Total claims = reinvest wallet + referral + plan dividends. This is accounting only; actual payouts depend on the contract balance and withdraw rules.</div></div>`;
+$("c-ctl").style.display="block";cRender();st("c-st",`Done. ${users.length} users read.`)
+}catch(e){st("c-st","Error: "+e.message)}
+$("c-go").disabled=false};
+function cList(){const q=$("c-search").value.trim().toLowerCase();return users.filter(u=>!q||String(u.uid)===q||u.addr.toLowerCase().includes(q)).sort((a,b)=>b.claim>a.claim?1:-1)}
+function cRender(){$("c-out").innerHTML=cList().map(u=>`<div class="item"><div><b>UID ${u.uid}</b></div>
+<div class="ar"><a href="https://tronscan.org/#/address/${u.addr}" target="_blank" rel="noopener">${u.addr}</a><button class="mini" data-copy="${u.addr}">Copy</button></div>
+<div class="k">Total claim: <b style="display:inline" class="pos">${fmt(trx(u.claim))} TRX</b></div>
+<div class="k">Reinvest wallet: ${fmt(trx(u.reinvest))} | Referral: ${fmt(trx(u.availRef))} | Dividends: ${fmt(trx(u.div))}</div>
+<div class="k">Plans: ${u.plans} | Referrer UID: ${u.referrer||"-"} | Last withdraw/reinvest: ${dS(u.checkpoint)}</div></div>`).join("")}
+$("c-search").oninput=cRender;
+const flash=t=>{$("c-msg").textContent=t;setTimeout(()=>{if($("c-msg").textContent===t)$("c-msg").textContent=""},3000)};
+$("c-out").onclick=async ev=>{const b=ev.target.closest("[data-copy]");if(!b)return;
+const ok=await copyText(b.dataset.copy);b.textContent=ok?"Copied!":"Failed";setTimeout(()=>{b.textContent="Copy"},1500)};
+$("c-copy").onclick=async()=>{const l=cList();flash(l.length&&await copyText(l.map(u=>u.addr).join("\n"))?`${l.length} addresses copied.`:"Copy failed.")};
+$("c-txt").onclick=()=>{const l=cList();if(!l.length)return flash("No addresses to save.");save("addresses.txt",l.map(u=>u.addr).join("\n"),"text/plain");flash(`${l.length} addresses saved to TXT.`)};
+$("c-json").onclick=()=>{const l=cList();if(!l.length)return flash("No data to save.");
+save("contract_status.json",JSON.stringify(l.map(u=>({uid:u.uid,address:u.addr,total_claim_trx:trx(u.claim),reinvest_trx:trx(u.reinvest),referral_trx:trx(u.availRef),dividends_trx:trx(u.div),plans:u.plans,referrer_uid:u.referrer,last_action:dS(u.checkpoint)})),null,2),"application/json");flash(`${l.length} users saved to JSON.`)};
+$("c-csv").onclick=()=>{if(!users.length)return flash("No data to save.");
+save("contract_status.csv",["uid,address,total_claim_trx,reinvest_trx,referral_trx,dividends_trx,plans,referrer_uid,last_action"].concat(users.map(u=>[u.uid,u.addr,trx(u.claim),trx(u.reinvest),trx(u.availRef),trx(u.div),u.plans,u.referrer,dS(u.checkpoint)].join(","))).join("\n"),"text/csv")};
+
+/* ================= EXPLORER ================= */
+let eRows=[],eAll=[],eNext=0,eStats={};
+const REASON={bal:"balance too low",abi:"no ABI found",style:"not invest/withdraw style",game:"gaming functions found",back:"suspicious functions found",active:"recent transactions (not dormant)"},
+BACK=["owner","admin","destroy","kill","suicide","selfdestruct","withdrawall","drain","sweep","rescue","emergency","setfee","setpercent","setmarketing","setproject","setaddress","transferownership","renounce","pause","blacklist","mint","withdrawfee","ownerwithdraw"],
+GINC=["lottery","jackpot","casino","raffle","dice","lucky","winner","ticket","battle","gamble"],GST=["bet","play","roll","spin","game"],
+PONZI=["invest","deposit","withdraw","reinvest","getuserdividends","getuserreferralbonus","getuserreferrer","getcontractbalance","getuserdepositinfo","getuseramountofdeposits","getuserpercentrate","getuserdownlinecount","getusercheckpoint","getusertotaldeposits","getusertotalwithdrawn"];
+let hostIdx=0;
+async function tsList(p){let last="";for(let i=0;i<HOSTS.length;i++){const h=HOSTS[(hostIdx+i)%HOSTS.length];
+try{const r=await fetch(`${h}/api/contracts?sort=timestamp&limit=50&start=${p*50}`);if(!r.ok){last=h+" HTTP "+r.status;continue}hostIdx=(hostIdx+i)%HOSTS.length;return await r.json()}
+catch(e){last=h+" "+e.message+" (blocked / CORS / network)"}}throw new Error(last)}
+async function analyze(c){
+const ct=await grid("/wallet/getcontract",{value:c.address,visible:true}),en=(ct.abi&&ct.abi.entrys)||[],
+names=en.filter(e=>e.type==="Function"&&e.name).map(e=>e.name),low=names.map(n=>n.toLowerCase()),
+back=names.filter(n=>BACK.some(w=>n.toLowerCase().includes(w))),
+game=names.filter(n=>{const l=n.toLowerCase();return GINC.some(w=>l.includes(w))||GST.some(w=>l.startsWith(w))}),
+score=PONZI.filter(p=>low.includes(p)).length,acc=await grid(`/v1/accounts/${c.address}`),
+balance=acc.data&&acc.data[0]?acc.data[0].balance||0:Number(c.balance||0);
+let lastTx=0;try{const t=await grid(`/v1/accounts/${c.address}/transactions?limit=1&only_confirmed=true`);lastTx=t.data&&t.data[0]?t.data[0].block_timestamp:0}catch(e){}
+return{address:c.address,name:c.name||ct.name||"",created:c.date_created,tx:c.trxCount,hasAbi:en.length>0,funcs:names.length,back,game,score,balance,lastTx}}
+function passes(d){
+if(+$("e-bal").value&&d.balance/1e6<+$("e-bal").value)return"bal";
+if($("e-abi").checked&&!d.hasAbi)return"abi";
+if($("e-sim").checked&&d.score<3)return"style";
+if($("e-game").checked&&d.game.length)return"game";
+if($("e-back").checked&&d.back.length)return"back";
+const days=+$("e-dorm").value;if(days>0&&d.lastTx&&(Date.now()-d.lastTx)/864e5<days)return"active";return null}
+function eCard(d,why){const ago=d.lastTx?Math.floor((Date.now()-d.lastTx)/864e5)+" days ago":"no transactions found";
+return`<div class="item ${why?"rej":""}">${why?`<div class="k neg">REJECTED: ${REASON[why]}</div>`:`<div class="k pos">MATCH</div>`}
+<b>${esc(d.name||"(no name)")}</b>
+<a href="${CH[$("chain").value].c(d.address)}" target="_blank" rel="noopener">${d.address}</a>
+${d.deployer?`<div class="k">Deployer: ${esc(d.deployer)}</div>`:""}<div class="k">Balance: ${fmt(trx(d.balance))} ${CH[$("chain").value].sym} | Created: ${dMs(d.created)}</div>
+<div class="k">Last tx: ${dMs(d.lastTx)} (${ago}) | Total tx: ${d.tx??"?"}</div>
+<div class="k">Ponzi-style match score: ${d.score}/8+ | Functions: ${d.funcs}</div>
+<div class="k ${d.back.length?"neg":""}">Suspicious functions: ${d.back.length?esc(d.back.join(", ")):"none found (by ABI names)"}</div>
+<div class="k ${d.game.length?"neg":""}">Gaming functions: ${d.game.length?esc(d.game.join(", ")):"none"}</div><div class="ar"><button class="mini" data-dep="${d.address}">Find deployer</button>${d.deployer?`<button class="mini sec" data-all="${d.deployer}">Deployer's other contracts</button>`:""}</div></div>`}
+const eTxt=(x)=>`${x}\nMatch: ${eRows.length} | Rejected: style ${eStats.style||0}, game ${eStats.game||0}, backdoor ${eStats.back||0}, active ${eStats.active||0}, ABI ${eStats.abi||0}, balance ${eStats.bal||0}`;
+async function scan(sp){
+const y1=+$("e-y1").value,y2=+$("e-y2").value||y1,pages=+$("e-pages").value;
+$("e-go").disabled=true;$("e-next").disabled=true;
+let done=false,p=sp,n=0;
+try{for(;p<sp+pages&&!done;p++){
+st("e-st",eTxt(`Scanning page ${p+1}...`));
+const list=(await tsList(p)).data||[];if(!list.length){done=true;break}
+for(const c of list){
+const y=c.date_created?new Date(c.date_created).getUTCFullYear():0;
+if(y>y2){done=true;break}if(y<y1)continue;n++;
+st("e-st",eTxt(`Page ${p+1}: analyzing ${c.address}...`));
+try{const d=await analyze(c),why=passes(d);eAll.push({d,why});
+if(why){eStats[why]=(eStats[why]||0)+1;if($("e-rej").checked)$("e-out").insertAdjacentHTML("beforeend",eCard(d,why))}
+else{eRows.push(d);$("e-out").insertAdjacentHTML("beforeend",eCard(d,null))}}catch(e){eStats.err=(eStats.err||0)+1}
+await sleep(delay()===130?120:1000)}
+await sleep(300)}
+eNext=p;st("e-st",eTxt(done?`Finished. ${n} contracts analyzed.`:`${n} analyzed. Press "Scan next pages" for more.`))
+}catch(e){eNext=p;st("e-st",eTxt("Error: "+e.message))}
+$("e-go").disabled=false;$("e-next").disabled=done;$("e-csv").disabled=!eAll.length}
+async function findStart(fy){
+const yearAt=async p=>{const l=(await tsList(p)).data||[];await sleep(300);return l.length&&l[0].date_created?new Date(l[0].date_created).getUTCFullYear():9999};
+let lo=0,hi=1;while((await yearAt(hi))<fy){lo=hi;hi*=2;if(hi>4000)break}
+while(lo<hi){const mid=(lo+hi)>>1;if((await yearAt(mid))<fy)lo=mid+1;else hi=mid}return Math.max(0,lo-1)}
+$("e-go").onclick=async()=>{
+const ch=$("chain").value;if(ch==="bsc"||ch==="eth")return scanEvm(ch);
+$("e-out").innerHTML="";eRows=[];eAll=[];eStats={};
+let s=+$("e-start").value;const fy=+$("e-y1").value;
+if(!s&&fy>2018){$("e-go").disabled=true;try{st("e-st",`Skipping ahead to ${fy}...`);s=await findStart(fy)}catch(e){s=0}}
+scan(s)};
+$("e-next").onclick=()=>{const ch=$("chain").value;ch==="tron"?scan(eNext):scanEvm(ch,true)};
+$("e-csv").onclick=()=>save("tron_filtered.csv",["status,address,name,balance_trx,created,last_tx,total_tx,score"].concat(eAll.map(({d,why})=>[why?"reject:"+why:"match",d.address,JSON.stringify(d.name),d.balance/1e6,dMs(d.created),dMs(d.lastTx),d.tx??"",d.score].join(","))).join("\n"),"text/csv");
+
+/* ================= MULTI-CHAIN ================= */
+const CH={tron:{sym:"TRX",c:a=>`https://tronscan.org/#/contract/${a}`},bsc:{sym:"BNB",id:56,c:a=>`https://bscscan.com/address/${a}`},eth:{sym:"ETH",id:1,c:a=>`https://etherscan.io/address/${a}`},sol:{sym:"SOL",c:a=>`https://solscan.io/account/${a}`}};
+async function wRender(note,total){
+const C=CH[$("chain").value],S=C.sym,dep=wRes.reduce((s,e)=>s+e.dep,0),rec=wRes.reduce((s,e)=>s+e.rec,0),net=rec-dep;
+$("w-sum").innerHTML=`<div class="card">
+<div class="k">Total sent to contracts</div><div class="big">${fmt(trx(dep))} ${S}</div>
+<div class="k" style="margin-top:8px">Total received back from contracts</div><div class="big pos">${fmt(trx(rec))} ${S}</div>
+<div class="k" style="margin-top:8px">Net (realized)</div><div class="big ${net>=0?"pos":"neg"}">${net>=0?"+":""}${fmt(trx(net))} ${S}</div>
+<div class="k" style="margin-top:8px">${wRes.length} contracts | ${total} transactions scanned</div>
+${note?`<div class="k neg" style="margin-top:6px">${esc(note)}</div>`:""}</div>`;
+$("w-out").innerHTML=wRes.map(e=>{const n=e.rec-e.dep;return`<div class="item">
+<a href="${C.c(e.contract)}" target="_blank" rel="noopener">${e.contract}</a>
+<div class="ar"><button class="mini" data-dep="${e.contract}">Find deployer</button></div>
+<div class="k">Sent: ${fmt(trx(e.dep))} ${S} (${e.depCount} times)</div>
+<div class="k">Received: ${fmt(trx(e.rec))} ${S} (${e.recCount} times)</div>
+<div class="k ${n>=0?"pos":"neg"}">Net: ${n>=0?"+":""}${fmt(trx(n))} ${S}</div>
+<div class="k">First: ${dMs(e.first)} | Last: ${dMs(e.last)}</div></div>`}).join("");
+st("w-st","Done. This is only the realized balance sheet of this one address.");
+$("w-csv").disabled=!wRes.length;
+const ch=$("chain").value,nb=await cBal(ch,$("w-addr").value.trim()),tk=lastTok;
+if(nb!=null)$("w-sum").insertAdjacentHTML("beforeend",`<div class="card"><div class="k">Wallet balance now</div><div class="big pos">${fmt(trx(nb))} ${S}</div>${tk?`<div class="k" style="margin-top:6px">USDT: <b class="pos" style="display:inline">${fmt(trx(tk.USDT))}</b> | USDC: <b class="pos" style="display:inline">${fmt(trx(tk.USDC))}</b></div>`:""}</div>`)}
+async function wOther(addr,ch){
+const maxPages=+$("w-pages").value,minV=+$("w-min").value,map={},
+ent=c=>map[c]||(map[c]={contract:c,dep:0,depCount:0,rec:0,recCount:0,first:0,last:0}),
+touch=(e,ts)=>{if(ts){e.first=e.first?Math.min(e.first,ts):ts;e.last=Math.max(e.last,ts)}};
+let note="",total=0;
+$("w-go").disabled=true;$("w-out").innerHTML="";$("w-sum").innerHTML="";wRes=[];
+try{
+if(ch==="sol"){
+const rpc=$("s-rpc").value.trim()||"https://api.mainnet-beta.solana.com";
+const call=async(m,p)=>{for(let t=0;t<4;t++){const r=await fetch(rpc,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:m,params:p})});
+if(r.status===429){await sleep(1500*(t+1));continue}const j=await r.json();if(j.error)throw new Error(j.error.message);return j.result}throw new Error("RPC rate limit (429). Use your own RPC URL.")};
+const SKIP=new Set(["11111111111111111111111111111111","ComputeBudget111111111111111111111111111111","TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA","TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb","ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL","MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr","Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo"]);
+const sigs=await call("getSignaturesForAddress",[addr,{limit:Math.min(maxPages*20,1000)}]);
+let i=0;
+for(const g of sigs){i++;if(g.err)continue;st("w-st",`Solana transaction ${i}/${sigs.length}...`);
+const t=await call("getTransaction",[g.signature,{encoding:"jsonParsed",maxSupportedTransactionVersion:0}]);await sleep(250);
+if(!t||!t.meta)continue;total++;
+const keys=t.transaction.message.accountKeys.map(k=>k.pubkey||k),x=keys.indexOf(addr);if(x<0)continue;
+let d=t.meta.postBalances[x]-t.meta.preBalances[x];if(x===0)d+=t.meta.fee;
+const pid=t.transaction.message.instructions.map(q=>q.programId).find(q=>q&&!SKIP.has(q));
+if(!pid||!d)continue;const e=ent(pid);
+if(d<0){e.dep+=-d/1000;e.depCount++}else{e.rec+=d/1000;e.recCount++}touch(e,(t.blockTime||0)*1000)}
+note="Solana is heuristic: the wallet's SOL balance change per transaction is credited to the first non-system program called. Swaps and rent can skew the numbers."
+}else{
+const ek=$("x-key").value.trim();if(!ek)throw new Error("Enter an Etherscan API key (one free key works for Ethereum and BSC).");
+const base=`https://api.etherscan.io/v2/api?chainid=${CH[ch].id}&module=account&address=${addr}&sort=desc&apikey=${ek}`,lc=addr.toLowerCase(),
+get=async q=>{const j=await(await fetch(base+q)).json();if(j.status!=="1"&&!/no transactions/i.test(j.message||""))throw new Error(typeof j.result==="string"?j.result:j.message);return Array.isArray(j.result)?j.result:[]},
+u=v=>Number(BigInt(v)/1000000000000n);
+for(let p=1;p<=maxPages;p++){st("w-st",`Transactions page ${p}/${maxPages} (finding deposits)...`);
+const l=await get(`&action=txlist&startblock=0&endblock=99999999&page=${p}&offset=1000`);total+=l.length;
+for(const t of l){if(!t.to||t.from.toLowerCase()!==lc||t.isError!=="0"||t.input==="0x")continue;const v=u(t.value);if(!v)continue;
+const e=ent(t.to.toLowerCase());e.dep+=v;e.depCount++;touch(e,t.timeStamp*1000)}
+if(l.length<1000)break;await sleep(350)}
+for(let p=1;p<=maxPages;p++){st("w-st",`Internal tx page ${p}/${maxPages} (received from contracts)...`);
+const l=await get(`&action=txlistinternal&startblock=0&endblock=99999999&page=${p}&offset=1000`);
+for(const t of l){if(t.to.toLowerCase()!==lc||t.isError!=="0"||t.from.toLowerCase()===lc)continue;const v=u(t.value);if(!v)continue;
+const e=ent(t.from.toLowerCase());e.rec+=v;e.recCount++;touch(e,t.timeStamp*1000)}
+if(l.length<1000)break;await sleep(350)}}
+wRes=Object.values(map).filter(e=>trx(e.dep)>=minV||e.rec>0).sort((a,b)=>b.dep-a.dep);
+wRender(note,total)
+}catch(e){st("w-st","Error: "+e.message)}
+$("w-go").disabled=false}
+function onChain(){const c=$("chain").value,t=c==="tron";
+$("x-wrap").style.display=(c==="bsc"||c==="eth")?"block":"none";$("s-wrap").style.display=c==="sol"?"block":"none";
+const ev=c==="bsc"||c==="eth";
+$("c-go").disabled=!t;$("e-go").disabled=!(t||ev);$("e-evm").style.display=ev?"block":"none";
+st("c-st",t?"":"This tool works on TRON only. Switch the blockchain to TRON to use it.");
+st("e-st",t?"":ev?"Block-scan mode: finds newly deployed contracts in the latest blocks, then filters them by ABI. Needs the Etherscan key above. Contracts without a verified ABI are rejected unless you untick that filter. The dormant filter is ignored here.":"Solana contract discovery needs a paid RPC (getProgramAccounts) and is not supported.");
+$("w-addr").placeholder=t?"T...":c==="sol"?"Solana address":"0x..."}
+$("chain").onchange=onChain;onChain();
+
+/* ================= DEPLOYER FINDER ================= */
+let dRows=[];
+const okA=(a,ch)=>ch==="tron"?TA.test(a):ch==="sol"?/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(a):/^0x[0-9a-fA-F]{40}$/.test(a),
+aLink=(a,ch)=>ch==="tron"?`https://tronscan.org/#/address/${a}`:ch==="sol"?`https://solscan.io/account/${a}`:CH[ch].c(a),
+card=(label,addr,info,btns,url,m)=>{if(m)m.t=lastTok;const sy=CH[$("chain").value].sym,
+bt=(btns||"")+(m?`<button class="mini sec" data-cp="${esc(m.w)}">Copy wallet</button>${m.c?`<button class="mini sec" data-cp="${esc(m.c)}">Copy contract</button>`:""}`:""),
+h=`<div class="item"><div class="k">${esc(label)}</div><a href="${url}" target="_blank" rel="noopener">${esc(addr)}</a>${m&&m.b!=null?`<div class="k">Contract balance: <b class="pos" style="display:inline">${fmt(trx(m.b))} ${sy}</b></div>`:""}${m&&m.t?`<div class="k">Stablecoins: <b class="pos" style="display:inline">USDT ${fmt(trx(m.t.USDT))} | USDC ${fmt(trx(m.t.USDC))}</b></div>`:""}<div class="k">${info.filter(Boolean).map(esc).join(" | ")}</div>${bt?`<div class="ar">${bt}</div>`:""}</div>`;
+if(m){m.h=h;dRows.push(m)}return h},
+wBtn=w=>`<button class="mini" data-wa="${w}">Analyze in Wallet Analyzer</button><button class="mini sec" data-all="${w}">Show all its contracts</button>`,
+goTab=n=>document.querySelector(`[data-tab="${n}"]`).click(),
+eKey=()=>{const k=$("x-key").value.trim();if(!k)throw new Error("Enter the Etherscan API key at the top (free, works for Ethereum and BSC).");return k},
+solCall=async(m,p)=>{const rpc=$("s-rpc").value.trim()||"https://api.mainnet-beta.solana.com";
+for(let t=0;t<4;t++){const r=await fetch(rpc,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:m,params:p})});
+if(r.status===429){await sleep(1500*(t+1));continue}const j=await r.json();if(j.error)throw new Error(j.error.message);return j.result}throw new Error("RPC rate limit (429). Use your own RPC URL.")};
+async function dC2W(a,ch,cards){
+st("d-st","Looking up the deployer...");
+if(ch==="tron"){
+const c=await grid("/wallet/getcontract",{value:a,visible:true});
+if(!c.origin_address)throw new Error("Contract not found on TRON.");
+const f=await grid(`/v1/accounts/${a}/transactions?limit=1&only_confirmed=true&order_by=block_timestamp,asc`),t=f.data&&f.data[0];
+cards.push(card("Deployer wallet",c.origin_address,["Contract: "+(c.name||"(no name)"),t?"Created: "+dMs(t.block_timestamp):"",t?"Tx: "+t.txID:""],wBtn(c.origin_address),aLink(c.origin_address,ch),{w:c.origin_address,c:a,n:c.name||"",d:t?dMs(t.block_timestamp):"",b:await cBal(ch,a)}))
+}else if(ch==="sol"){
+const i=await solCall("getAccountInfo",[a,{encoding:"jsonParsed"}]);if(!i||!i.value)throw new Error("Account not found on Solana.");
+const info=i.value.data&&i.value.data.parsed&&i.value.data.parsed.info,pd=info&&info.programData;
+if(!pd)throw new Error("Not an upgradeable program, so the deployer cannot be read from the account. Check its first transactions on Solscan.");
+const d=await solCall("getAccountInfo",[pd,{encoding:"jsonParsed"}]),x=d.value.data.parsed.info;
+if(!x.authority)throw new Error("The program is immutable (upgrade authority removed). Last deployed slot: "+x.slot);
+cards.push(card("Upgrade authority (usually the deployer)",x.authority,["Last deployed slot: "+x.slot],wBtn(x.authority),aLink(x.authority,ch),{w:x.authority,c:a,n:"",d:"",b:await cBal(ch,a)}))
+}else{
+const j=await(await fetch(`https://api.etherscan.io/v2/api?chainid=${CH[ch].id}&module=contract&action=getcontractcreation&contractaddresses=${a}&apikey=${eKey()}`)).json(),r=Array.isArray(j.result)&&j.result[0];
+if(!r)throw new Error(typeof j.result==="string"?j.result:"Not a contract, or creation data not found.");
+cards.push(card("Deployer wallet",r.contractCreator,["Tx: "+r.txHash,r.timestamp?"Created: "+dS(r.timestamp):"",r.contractFactory?"Created via factory: "+r.contractFactory:""],wBtn(r.contractCreator),aLink(r.contractCreator,ch),{w:r.contractCreator,c:a,n:"",d:r.timestamp?dS(r.timestamp):"",b:await cBal(ch,a)}))}}
+async function dW2C(a,ch,cards){
+const pages=+$("d-pages").value;
+if(ch==="sol")throw new Error("Listing the programs a Solana wallet deployed is not supported. Use Contract mode on a program to read its upgrade authority.");
+if(ch==="tron"){let fp="";
+for(let p=0;p<pages;p++){st("d-st",`Scanning page ${p+1}/${pages} (${cards.length} contracts so far)...`);
+const j=await grid(`/v1/accounts/${a}/transactions?limit=200&only_confirmed=true&order_by=block_timestamp,desc${fp?"&fingerprint="+fp:""}`),l=j.data||[];
+for(const t of l){const c=t.raw_data&&t.raw_data.contract&&t.raw_data.contract[0];
+if(!c||c.type!=="CreateSmartContract"||(t.ret&&t.ret[0]&&t.ret[0].contractRet!=="SUCCESS"))continue;
+let ca="";try{const n=await grid("/wallet/gettransactioninfobyid",{value:t.txID});ca=n.contract_address?hexToBase58(n.contract_address):""}catch(e){}
+await sleep(delay());
+if(ca){const nc=c.parameter.value.new_contract,nm=(nc&&nc.name)||"",bal=await cBal(ch,ca);if(dOk(bal,nm))cards.push(card("Contract deployed",ca,["Name: "+((nc&&nc.name)||"(no name)"),"Created: "+dMs(t.block_timestamp),"Tx: "+t.txID],"",CH.tron.c(ca),{w:a,c:ca,n:(nc&&nc.name)||"",d:dMs(t.block_timestamp),b:bal}))}}
+fp=j.meta&&j.meta.fingerprint;if(!fp||!l.length)break;await sleep(delay())}
+}else{const k=eKey(),lc=a.toLowerCase();
+for(let p=1;p<=pages;p++){st("d-st",`Scanning page ${p}/${pages} (${cards.length} contracts so far)...`);
+const j=await(await fetch(`https://api.etherscan.io/v2/api?chainid=${CH[ch].id}&module=account&action=txlist&address=${a}&startblock=0&endblock=99999999&page=${p}&offset=1000&sort=desc&apikey=${k}`)).json();
+if(j.status!=="1"&&!/no transactions/i.test(j.message||""))throw new Error(typeof j.result==="string"?j.result:j.message);
+const l=Array.isArray(j.result)?j.result:[];
+for(const t of l){if(!(t.contractAddress&&t.from.toLowerCase()===lc&&t.isError==="0"))continue;const bal=await cBal(ch,t.contractAddress);if(dOk(bal,""))cards.push(card("Contract deployed",t.contractAddress,["Created: "+dS(t.timeStamp),"Tx: "+t.hash],"",CH[ch].c(t.contractAddress),{w:a,c:t.contractAddress,n:"",d:dS(t.timeStamp),b:bal}));}
+if(l.length<1000)break;await sleep(350)}}}
+$("d-go").onclick=async()=>{
+const ch=$("chain").value,a=$("d-addr").value.trim(),mode=$("d-mode").value,cards=[];
+if(mode!=="scan"&&!okA(a,ch)){st("d-st","Enter a valid address for the selected blockchain.");return}
+$("d-go").disabled=true;$("d-out").innerHTML="";dRows=[];$("d-ctl").style.display="none";
+try{await(mode==="scan"?dScan:mode==="c2w"?dC2W:dW2C)(a,ch,cards);
+$("d-out").innerHTML=dHtml()+(cards.length&&mode!=="w2c"?'<div class="k">A deployer can be a factory contract or a fresh throwaway wallet, so treat this as a signal, not proof.</div>':"");
+st("d-st",cards.length?`Done. ${cards.length} result(s).`:"Nothing found in the scanned range.")
+}catch(e){$("d-out").innerHTML=dHtml();st("d-st","Error: "+e.message)}
+$("d-ctl").style.display=dRows.length?"block":"none";$("d-go").disabled=false};
+document.addEventListener("click",e=>{
+const w=e.target.closest("[data-wa]"),d=e.target.closest("[data-dep]"),l=e.target.closest("[data-all]");
+if(w){$("w-addr").value=w.dataset.wa;goTab("wallet");st("w-st","Address loaded. Press Analyze wallet.")}
+if(d){$("d-addr").value=d.dataset.dep;$("d-mode").value="c2w";dMode();goTab("deployer");$("d-go").click()}
+if(l){$("d-addr").value=l.dataset.all;$("d-mode").value="w2c";dMode();goTab("deployer");$("d-go").click()}
+const cp=e.target.closest("[data-cp]");if(cp)copyText(cp.dataset.cp).then(ok=>{const o=cp.textContent;cp.textContent=ok?"Copied!":"Failed";setTimeout(()=>{cp.textContent=o},1500)})});
+
+/* ================= EVM BLOCK SCAN ================= */
+const RPC={bsc:"https://bsc-dataseed.binance.org",eth:"https://ethereum-rpc.publicnode.com"};let eEvm=0;
+async function rpc(ch,m,p){for(let t=0;t<4;t++){const r=await fetch(RPC[ch],{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method:m,params:p})});
+if(r.status===429){await sleep(1200*(t+1));continue}if(!r.ok)throw new Error("RPC HTTP "+r.status);const j=await r.json();if(j.error)throw new Error(j.error.message);return j.result}throw new Error("RPC rate limit (429)")}
+async function evmAnalyze(ch,addr,from,ts){
+let hasAbi=false,names=[];
+try{const j=await(await fetch(`https://api.etherscan.io/v2/api?chainid=${CH[ch].id}&module=contract&action=getabi&address=${addr}&apikey=${$("x-key").value.trim()}`)).json();
+if(j.status==="1"){names=JSON.parse(j.result).filter(e=>e.type==="function"&&e.name).map(e=>e.name);hasAbi=true}}catch(e){}
+await sleep(250);
+const bal=Number(BigInt(await rpc(ch,"eth_getBalance",[addr,"latest"]))/1000000000000n),low=names.map(n=>n.toLowerCase());
+return{address:addr,name:"",created:ts,hasAbi,funcs:names.length,deployer:from,balance:bal,lastTx:0,
+back:names.filter(n=>BACK.some(w=>n.toLowerCase().includes(w))),
+game:names.filter(n=>{const l=n.toLowerCase();return GINC.some(w=>l.includes(w))||GST.some(w=>l.startsWith(w))}),
+score:PONZI.filter(q=>low.includes(q)).length}}
+async function scanEvm(ch,cont){
+const n=+$("e-blocks").value||300;
+if(!$("x-key").value.trim()){st("e-st","Enter the Etherscan API key at the top (needed to read each contract's ABI).");return}
+$("e-go").disabled=true;$("e-next").disabled=true;
+if(!cont){$("e-out").innerHTML="";eRows=[];eAll=[];eStats={}}
+let found=0;
+try{
+const top=cont?eEvm:(+$("e-from").value||parseInt(await rpc(ch,"eth_blockNumber",[]),16));
+for(let b=top;b>top-n&&b>0;b--){
+eEvm=b-1;st("e-st",eTxt(`Block ${b} (${top-b+1}/${n}), ${found} contracts found...`));
+const blk=await rpc(ch,"eth_getBlockByNumber",["0x"+b.toString(16),true]);if(!blk)continue;
+for(const t of blk.transactions){if(t.to)continue;
+const rc=await rpc(ch,"eth_getTransactionReceipt",[t.hash]);if(!rc||!rc.contractAddress||rc.status!=="0x1")continue;
+found++;const d=await evmAnalyze(ch,rc.contractAddress.toLowerCase(),t.from.toLowerCase(),parseInt(blk.timestamp,16)*1000),why=passes(d);eAll.push({d,why});
+if(why){eStats[why]=(eStats[why]||0)+1;if($("e-rej").checked)$("e-out").insertAdjacentHTML("beforeend",eCard(d,why))}
+else{eRows.push(d);$("e-out").insertAdjacentHTML("beforeend",eCard(d,null))}}
+await sleep(120)}
+st("e-st",eTxt(`Scanned ${n} blocks down to ${eEvm+1}. ${found} contracts found. Press "Scan next pages" to go further back.`))
+}catch(e){st("e-st",eTxt("Error: "+e.message))}
+$("e-go").disabled=false;$("e-next").disabled=false;$("e-csv").disabled=!eAll.length}
+
+/* ===== DEPLOYER SCAN (no address needed) ===== */
+function dMode(){const s=$("d-mode").value==="scan";$("d-yr").style.display=s?"":"none";$("d-addr").style.display=s?"none":"";$("d-addr").previousElementSibling.style.display=s?"none":""}
+$("d-mode").onchange=dMode;dMode();
+async function blockAtTs(ch,ts){
+const tsOf=async n=>parseInt((await rpc(ch,"eth_getBlockByNumber",["0x"+n.toString(16),false])).timestamp,16);
+let lo=1,hi=parseInt(await rpc(ch,"eth_blockNumber",[]),16);
+if(await tsOf(hi)<ts)return hi;
+while(lo<hi){const m=(lo+hi)>>1;if(await tsOf(m)<ts)lo=m+1;else hi=m}return lo}
+async function dScan(a,ch,cards){
+const pages=+$("d-pages").value||5,y1=+$("d-y1").value,y2=+$("d-y2").value||y1,add=h=>{cards.push(h);$("d-out").insertAdjacentHTML("beforeend",h)};
+if(ch==="sol")throw new Error("Scanning new Solana programs needs a paid RPC and is not supported.");
+if(ch==="tron"){
+st("d-st",`Finding ${y1} in the contract list...`);
+const s0=y1>2018?await findStart(y1):0;let stop=false;
+for(let p=s0;p<s0+pages&&!stop;p++){const l=(await tsList(p)).data||[];if(!l.length)break;
+for(const c of l){const y=c.date_created?new Date(c.date_created).getUTCFullYear():0;
+if(y>y2){stop=true;break}if(y<y1)continue;
+st("d-st",`Page ${p+1}: ${cards.length} deployers found, checking ${c.address}...`);
+try{const g=await grid("/wallet/getcontract",{value:c.address,visible:true});
+if(g.origin_address){const nm=c.name||g.name||"",bal=await cBal(ch,c.address);if(dOk(bal,nm))add(card("Deployer wallet",g.origin_address,["Contract: "+(c.name||g.name||"(no name)")+" "+c.address,"Created: "+dMs(c.date_created)],wBtn(g.origin_address),aLink(g.origin_address,ch),{w:g.origin_address,c:c.address,n:c.name||g.name||"",d:dMs(c.date_created),b:bal}))}}catch(e){}
+await sleep(delay())}await sleep(300)}
+}else{
+st("d-st",`Finding the first block of ${y1}...`);
+const t1=Date.UTC(y2+1,0,1)/1000,start=await blockAtTs(ch,Date.UTC(y1,0,1)/1000),n=pages*100;
+for(let b=start;b<start+n;b++){st("d-st",`Block ${b-start+1}/${n}: ${cards.length} deployers found...`);
+const blk=await rpc(ch,"eth_getBlockByNumber",["0x"+b.toString(16),true]);if(!blk)break;
+const ts=parseInt(blk.timestamp,16);if(ts>=t1)break;
+for(const t of blk.transactions){if(t.to)continue;
+const rc=await rpc(ch,"eth_getTransactionReceipt",[t.hash]);if(!rc||!rc.contractAddress||rc.status!=="0x1")continue;
+const bal=await cBal(ch,rc.contractAddress);if(dOk(bal,""))add(card("Deployer wallet",t.from,["Contract: "+rc.contractAddress,"Created: "+dMs(ts*1000)],wBtn(t.from),aLink(t.from,ch),{w:t.from,c:rc.contractAddress,n:"",d:dMs(ts*1000),b:bal}))}
+await sleep(100)}}}
+/* copy all + save */
+const dU=k=>[...new Set(dRows.map(r=>r[k]).filter(Boolean))],
+dMsg=t=>{$("d-msg").textContent=t;setTimeout(()=>{if($("d-msg").textContent===t)$("d-msg").textContent=""},3000)},
+dCopy=async(t,n)=>dMsg(t&&await copyText(t)?`${n} copied.`:"Nothing to copy, or copy failed."),
+dSave=(f,t,m)=>{if(!dRows.length)return dMsg("Nothing to save.");save(f,t,m);dMsg("File saved.")};
+$("d-cw").onclick=()=>dCopy(dU("w").join("\n"),dU("w").length+" wallets");
+$("d-cc").onclick=()=>dCopy(dU("c").join("\n"),dU("c").length+" contracts");
+$("d-cb").onclick=()=>dCopy(dRows.map(r=>r.w+" "+r.c).join("\n"),dRows.length+" pairs");
+$("d-csv").onclick=()=>dSave("deployers.csv",["wallet,contract,name,created,balance,usdt,usdc"].concat(dRows.map(r=>[r.w,r.c,JSON.stringify(r.n||""),r.d||"",r.b!=null?trx(r.b):"",r.t?trx(r.t.USDT):"",r.t?trx(r.t.USDC):""].join(","))).join("\n"),"text/csv");
+$("d-txt").onclick=()=>dSave("deployer_wallets.txt",dU("w").join("\n"),"text/plain");
+$("d-json").onclick=()=>dSave("deployers.json",JSON.stringify(dRows.map(r=>({wallet:r.w,contract:r.c,name:r.n||"",created:r.d||"",balance:r.b!=null?trx(r.b):null,usdt:r.t?trx(r.t.USDT):null,usdc:r.t?trx(r.t.USDC):null})),null,2),"application/json");
+
+/* ===== balance, stablecoins + filters ===== */
+const TOK={tron:{USDT:["TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t",6],USDC:["TEkxiTehnzSmSe2XqrBj4w32RUN966rdz8",6]},
+bsc:{USDT:["0x55d398326f99059fF775485246999027B3197955",18],USDC:["0x8AC76a51cc950d9822D68b83fE1Ad97B32Cd580d",18]},
+eth:{USDT:["0xdAC17F958D2ee523a2206206994597C13D831ec7",6],USDC:["0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",6]},
+sol:{USDT:["Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",6],USDC:["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",6]}};
+let lastTok=null;
+async function cBal(ch,addr){lastTok=null;let nat=null;
+try{
+if(ch==="tron"){const j=await grid(`/v1/accounts/${addr}`);await sleep(delay());const d=j.data&&j.data[0];nat=d?Number(d.balance||0):0;
+const tr=(d&&d.trc20)||[],t={};for(const k in TOK.tron){const f=tr.find(o=>o[TOK.tron[k][0]]!==undefined);t[k]=f?Number(BigInt(f[TOK.tron[k][0]])/10n**BigInt(TOK.tron[k][1]-6)):0}lastTok=t}
+else if(ch==="sol"){nat=Math.round((await solCall("getBalance",[addr])).value/1000);const t={};
+for(const k in TOK.sol){const r=await solCall("getTokenAccountsByOwner",[addr,{mint:TOK.sol[k][0]},{encoding:"jsonParsed"}]);t[k]=Math.round(r.value.reduce((q,x)=>q+(x.account.data.parsed.info.tokenAmount.uiAmount||0),0)*1e6)}lastTok=t}
+else{nat=Number(BigInt(await rpc(ch,"eth_getBalance",[addr,"latest"]))/1000000000000n);const t={};
+for(const k in TOK[ch]){const [tk,dc]=TOK[ch][k],r=await rpc(ch,"eth_call",[{to:tk,data:"0x70a08231"+addr.slice(2).toLowerCase().padStart(64,"0")},"latest"]);t[k]=Number(BigInt(r)/10n**BigInt(dc-6))}lastTok=t}
+}catch(e){}
+return nat}
+function dOk(b,n){const mn=+$("d-min").value,mx=+$("d-max").value,ts=+$("d-tmin").value,q=$("d-name").value.trim().toLowerCase(),s=lastTok?lastTok.USDT+lastTok.USDC:0;
+if($("d-pos").checked&&!(b>0||s>0))return false;
+if(mn&&(b==null||trx(b)<mn))return false;
+if(mx&&(b==null||trx(b)>mx))return false;
+if(ts&&trx(s)<ts)return false;
+if(q&&!String(n||"").toLowerCase().includes(q))return false;return true}
+function dHtml(){const sv=r=>r.t?r.t.USDT+r.t.USDC:0;
+if($("d-sort").checked)dRows.sort((x,y)=>(sv(y)-sv(x))||((y.b||0)-(x.b||0)));return dRows.map(r=>r.h).join("")}
+
+/* ================= DETAILS ================= */
+async function detInfo(ch,a){
+const R=[];let kind="wallet",names=null,dep="";
+const bal=await cBal(ch,a),tk=lastTok;
+if(ch==="tron"){
+const j=await grid(`/v1/accounts/${a}`),d=j.data&&j.data[0],c=await grid("/wallet/getcontract",{value:a,visible:true});
+if(c.origin_address){kind="contract";dep=c.origin_address;R.push(["Contract name",c.name||"(no name)"]);
+names=((c.abi&&c.abi.entrys)||[]).filter(e=>e.type==="Function"&&e.name).map(e=>e.name)}
+if(d)R.push(["Created",dMs(d.create_time)],["Last activity",dMs(d.latest_opration_time)]);else R.push(["Status","Account not activated or not found"]);
+try{const t=await tronscan("/api/account?address="+a);if(t.totalTransactionCount!==undefined)R.push(["Total transactions",t.totalTransactionCount])}catch(e){}
+}else if(ch==="sol"){
+const i=await solCall("getAccountInfo",[a,{encoding:"jsonParsed"}]),v=i&&i.value;
+if(!v)R.push(["Status","Account not found"]);else{if(v.executable)kind="program";R.push(["Owner program",v.owner])}
+const sg=await solCall("getSignaturesForAddress",[a,{limit:1}]);if(sg[0])R.push(["Last activity",dS(sg[0].blockTime)])
+}else{
+const code=await rpc(ch,"eth_getCode",[a,"latest"]);
+if(code&&code!=="0x"){kind="contract";R.push(["Code size",(code.length-2)/2+" bytes"]);
+const k=$("x-key").value.trim();
+if(k){try{const j=await(await fetch(`https://api.etherscan.io/v2/api?chainid=${CH[ch].id}&module=contract&action=getcontractcreation&contractaddresses=${a}&apikey=${k}`)).json(),r=Array.isArray(j.result)&&j.result[0];
+if(r){dep=r.contractCreator;R.push(["Created",dS(r.timestamp)])}}catch(e){}
+try{const j=await(await fetch(`https://api.etherscan.io/v2/api?chainid=${CH[ch].id}&module=contract&action=getabi&address=${a}&apikey=${k}`)).json();
+if(j.status==="1")names=JSON.parse(j.result).filter(e=>e.type==="function"&&e.name).map(e=>e.name)}catch(e){}}
+}else R.push(["Transactions sent",parseInt(await rpc(ch,"eth_getTransactionCount",[a,"latest"]),16)])}
+return{kind,R,names,dep,bal,tk}}
+$("dt-go").onclick=async()=>{
+const ch=$("chain").value,a=$("dt-addr").value.trim(),sy=CH[ch].sym;
+if(!okA(a,ch)){st("dt-st","Enter a valid address for the selected blockchain.");return}
+$("dt-go").disabled=true;$("dt-out").innerHTML="";st("dt-st","Loading details...");
+try{const o=await detInfo(ch,a),S=(k,v,c)=>`<div class="stat"><div class="k">${esc(k)}</div><div class="v ${c||""}">${esc(String(v))}</div></div>`,
+tn={wallet:"Wallet",contract:"Smart contract",program:"Solana program"}[o.kind];
+let h=`<div class="card"><div class="grid">${S("Type",tn)}${S("Balance",o.bal==null?"-":fmt(trx(o.bal))+" "+sy,"pos")}${o.tk?S("USDT",fmt(trx(o.tk.USDT)),"pos")+S("USDC",fmt(trx(o.tk.USDC)),"pos"):""}${o.R.map(r=>S(r[0],r[1])).join("")}</div>
+<div class="ar" style="margin-top:10px"><button class="mini sec" data-cp="${a}">Copy address</button><button class="mini" data-watch="${a}">Add to alerts</button>
+${o.kind==="wallet"?`<button class="mini sec" data-wa="${a}">Analyze in Wallet Analyzer</button><button class="mini sec" data-all="${a}">Its deployed contracts</button>`:`<button class="mini sec" data-dep="${a}">Find deployer</button>`}</div></div>`;
+if(o.dep)h+=card("Deployer wallet",o.dep,[],wBtn(o.dep),aLink(o.dep,ch));
+if(o.names){const lw=o.names.map(n=>n.toLowerCase()),bk=o.names.filter(n=>BACK.some(w=>n.toLowerCase().includes(w))),gm=o.names.filter(n=>GINC.some(w=>n.toLowerCase().includes(w))||GST.some(w=>n.toLowerCase().startsWith(w)));
+h+=`<div class="item"><div class="k">Functions: ${o.names.length} | Ponzi-style score: ${PONZI.filter(q=>lw.includes(q)).length}</div>
+<div class="k ${bk.length?"neg":""}">Suspicious functions: ${bk.length?esc(bk.join(", ")):"none found by name"}</div>
+<div class="k ${gm.length?"neg":""}">Gaming functions: ${gm.length?esc(gm.join(", ")):"none"}</div></div>`}
+else if(o.kind==="contract")h+='<div class="k">Function list not available (not verified, or no Etherscan key).</div>';
+$("dt-out").innerHTML=h;st("dt-st","Done. Names are heuristics, not proof.")
+}catch(e){st("dt-st","Error: "+e.message)}
+$("dt-go").disabled=false};
+
+/* ================= ALERTS ================= */
+const TGW=window.Telegram&&window.Telegram.WebApp;let WL=[],AL=[],timer=null,busy=false;
+try{WL=JSON.parse(localStorage.getItem("wl")||"[]")}catch(e){}
+const wlSave=()=>{try{localStorage.setItem("wl",JSON.stringify(WL))}catch(e){}};
+function beep(){try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();setTimeout(()=>{o.stop();c.close()},250)}catch(e){}}
+function fire(msg){AL.unshift(new Date().toLocaleTimeString()+"  "+msg);AL=AL.slice(0,50);
+if($("al-snd").checked){beep();try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}try{TGW&&TGW.HapticFeedback&&TGW.HapticFeedback.notificationOccurred("warning")}catch(e){}}alRender()}
+function alRender(){$("al-log").innerHTML=AL.length?AL.map(x=>`<div class="item"><span class="neg">ALERT</span> ${esc(x)}</div>`).join(""):'<div class="k">No alerts yet.</div>'}
+function wlRender(){const v=x=>x==null?"-":fmt(trx(x));
+$("al-list").innerHTML=WL.map((e,i)=>`<div class="item"><b>${esc(e.l||"(no label)")} <span class="k">${CH[e.ch].sym}</span></b><a href="${aLink(e.a,e.ch)}" target="_blank" rel="noopener">${e.a}</a>
+<div class="k">${e.s?`Balance ${v(e.s.b)} ${CH[e.ch].sym} | USDT ${v(e.s.u)} | USDC ${v(e.s.c)} | checked ${new Date(e.t).toLocaleTimeString()}`:"Not checked yet"}</div>
+<div class="ar"><button class="mini" data-dt="${i}">Details</button><button class="mini sec" data-rm="${i}">Remove</button></div></div>`).join("")||'<div class="k">Watchlist is empty.</div>';alRender()}
+function addWatch(ch,a,l){if(WL.length>=10)return st("al-st","Watchlist is full (10 max).");
+if(WL.some(e=>e.ch===ch&&e.a===a))return st("al-st","Already in the watchlist.");
+WL.push({ch,a,l:l||"",th:+$("al-th").value||0});wlSave();wlRender();st("al-st","Added to the watchlist.")}
+async function snap(e){const bal=await cBal(e.ch,e.a),tk=lastTok;let n="";
+try{if(e.ch==="tron"){const t=await tronscan("/api/account?address="+e.a);n=String(t.totalTransactionCount??"")}
+else if(e.ch==="sol"){const sg=await solCall("getSignaturesForAddress",[e.a,{limit:1}]);n=sg[0]?sg[0].signature:""}
+else n=String(parseInt(await rpc(e.ch,"eth_getTransactionCount",[e.a,"latest"]),16))}catch(x){}
+return{b:bal,u:tk?tk.USDT:null,c:tk?tk.USDC:null,n}}
+async function poll(){if(busy)return;busy=true;
+for(const e of WL){try{const s=await snap(e),p=e.s,th=+e.th||0;
+if(p){const SY=CH[e.ch].sym,nm=e.l||e.a.slice(0,6)+"..."+e.a.slice(-4),
+chk=(k,lab,u)=>{if(p[k]!=null&&s[k]!=null&&Math.abs(trx(s[k]-p[k]))>th)fire(`${nm}: ${lab} ${s[k]>p[k]?"increased":"decreased"} by ${fmt(Math.abs(trx(s[k]-p[k])))} ${u} (now ${fmt(trx(s[k]))})`)};
+chk("b","balance",SY);chk("u","USDT balance","USDT");chk("c","USDC balance","USDC");
+if(s.n&&p.n&&s.n!==p.n)fire(`${nm}: new activity detected`)}
+e.s=s;e.t=Date.now()}catch(x){}
+await sleep(400)}
+wlSave();wlRender();busy=false}
+$("al-add").onclick=()=>{const ch=$("chain").value,a=$("al-addr").value.trim();
+if(!okA(a,ch)){st("al-st","Enter a valid address for the selected blockchain.");return}
+addWatch(ch,a,$("al-lab").value.trim());$("al-addr").value="";$("al-lab").value=""};
+$("al-go").onclick=()=>{
+if(timer){clearInterval(timer);timer=null;$("al-go").textContent="Start monitoring";st("al-st","Monitoring stopped.");return}
+if(!WL.length){st("al-st","Add at least one address first.");return}
+const sec=+$("al-int").value;poll();timer=setInterval(poll,sec*1000);$("al-go").textContent="Stop monitoring";
+st("al-st",`Monitoring ${WL.length} address(es) every ${sec}s. Keep this app open.`)};
+document.addEventListener("click",ev=>{
+const d=ev.target.closest("[data-dt]"),r=ev.target.closest("[data-rm]"),w=ev.target.closest("[data-watch]");
+if(d){const e=WL[+d.dataset.dt];$("chain").value=e.ch;onChain();$("dt-addr").value=e.a;goTab("details");$("dt-go").click()}
+if(r){WL.splice(+r.dataset.rm,1);wlSave();wlRender()}
+if(w)addWatch($("chain").value,w.dataset.watch,"")});
+wlRender();
+/* Telegram Mini App init */
+try{if(TG){TG.ready();TG.expand();TG.setHeaderColor&&TG.setHeaderColor("#050706");TG.setBackgroundColor&&TG.setBackgroundColor("#050706");
+if(inTG){const b=document.createElement("button");b.className="sec";b.textContent="Open in browser (for file downloads)";b.style.marginBottom="12px";b.onclick=()=>TG.openLink(location.href);document.querySelector(".sub").after(b)}}}catch(e){}
+</script>
+</body>
+</html>
