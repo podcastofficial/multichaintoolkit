@@ -105,7 +105,7 @@ button:disabled{opacity:.45;cursor:default}
     <input id="c-caller" type="text" placeholder="optional">
     <button id="c-go">Load contract data</button>
   </div>
-  <div class="st" id="c-st"></div><div id="c-sum"></div>
+  <div class="st" id="c-st"></div><div id="c-ov"></div><div id="c-sum"></div>
   <div id="c-ctl" style="display:none">
     <input id="c-search" type="text" placeholder="Search by UID or address">
     <div class="grid" style="margin-top:8px">
@@ -365,17 +365,46 @@ const j=await grid("/wallet/triggerconstantcontract",{owner_address:caller,contr
 if(!j.result||j.result.result!==true||!j.constant_result||!j.constant_result[0])throw new Error(sel+" failed (reverted or function missing)");
 return j.constant_result[0]}
 const uint=async(c,f,s)=>big(words(await call(c,f,s))[0]);
+
+function hexStr(h){if(!h)return"";const w=words(h);if(!w.length)return"";try{let hex;if(big(w[0])===32n&&w[1]){hex=w.slice(2).join("").slice(0,Number(big(w[1]))*2)}else hex=w[0].replace(/(00)+$/,"");return decodeURIComponent(hex.replace(/(..)/g,"%$1"))}catch(e){return""}}
+async function cOverview(c,owner){
+const S=(k,v,cl)=>`<div class="stat"><div class="k">${k}</div><div class="v ${cl||""}" style="font-size:16px">${v}</div></div>`;
+const g=async(p,b)=>{try{const r=await grid(p,b);await sleep(delay());return r||{}}catch(e){return{}}};
+const t=async p=>{try{const r=await tronscan(p);await sleep(delay());return r||{}}catch(e){return{}}};
+const info=await g("/wallet/getcontract",{value:c,visible:true}),acc=await g("/wallet/getaccount",{address:c,visible:true});
+const tc=await t("/api/contract?contract="+c),ts=(tc.data&&tc.data[0])||{},ta=await t("/api/account?address="+c);
+const ent=(info.abi&&info.abi.entrys)||[],fnE=ent.filter(e=>String(e.type).toLowerCase()==="function"),evE=ent.filter(e=>String(e.type).toLowerCase()==="event");
+const isRead=e=>/view|pure/i.test(e.stateMutability||"")||e.constant===true,rdF=fnE.filter(isRead),wrF=fnE.filter(e=>!isRead(e));
+const names=new Set(fnE.map(e=>String(e.name).toLowerCase())),has=n=>!ent.length||names.has(n.toLowerCase());
+const rd=async n=>{if(!has(n))return null;try{const r=await call(c,owner||c,n+"()");await sleep(delay());return r}catch(e){return null}};
+const nm=hexStr(await rd("name")),sy=hexStr(await rd("symbol")),dcR=await rd("decimals"),supR=await rd("totalSupply"),psR=await rd("paused");
+const dcn=dcR?Number(big(words(dcR)[0])):null,sup=supR?big(words(supR)[0]):null,isTok=!!(sy&&sup!==null&&dcn!==null);
+const bal=acc.balance!=null?acc.balance:(ta.balance!=null?ta.balance:0),txc=ta.totalTransactionCount!=null?ta.totalTransactionCount:(ts.trxCount!=null?ts.trxCount:"-");
+const created=ts.date_created||ta.date_created,creator=info.origin_address||(ts.creator&&ts.creator.address)||"-";
+const ver=ts.verify_status===2?"Yes":(ts.verify_status!=null?"No":"Unknown");
+const tb=(ta.trc20token_balances||[]).slice(0,8).map(x=>esc(x.tokenAbbr||x.tokenName||"?")+": "+fmt(Number(x.balance)/10**(Number(x.tokenDecimal)||0))).join("<br>");
+$("c-ov").innerHTML='<div class="card"><b>Contract overview</b><div class="grid" style="margin-top:8px">'+
+S("Type",isTok?"TRC20 token":"Custom contract")+S("Name",esc(info.name||ts.name||nm||"-"))+S("TRX balance",fmt(trx(bal))+" TRX","pos")+S("Transactions",esc(txc))+
+S("Created",created?new Date(Number(created)).toLocaleDateString():"-")+S("Verified source",ver)+
+(isTok?S("Token",esc(nm||"-")+" ("+esc(sy)+")")+S("Total supply",fmt(Number(sup)/10**dcn)+" "+esc(sy)):"")+
+(psR?S("Paused",big(words(psR)[0])>0n?"Yes":"No"):"")+S("Functions",fnE.length?rdF.length+" read / "+wrF.length+" write":"ABI not public")+S("Events",ent.length?evE.length:"-")+'</div>'+
+'<div class="k" style="margin-top:10px;word-break:break-all">Creator: '+esc(creator)+'<br>Owner: '+esc(owner||"not found")+'<br>Contract: '+esc(c)+'</div>'+
+(tb?'<div class="k" style="margin-top:8px"><b style="display:inline">Tokens held</b><br>'+tb+'</div>':"")+
+(fnE.length?'<details style="margin-top:8px"><summary style="color:var(--ac);cursor:pointer">Function list</summary><div class="k">Read: '+(rdF.map(e=>esc(e.name)).join(", ")||"-")+'<br><br>Write: '+(wrF.map(e=>esc(e.name)).join(", ")||"-")+'</div></details>':"")+
+'<div class="k" style="margin-top:8px"><a style="color:var(--ac)" href="https://tronscan.org/#/contract/'+esc(c)+'" target="_blank" rel="noopener">Open on TRONSCAN</a></div></div>'}
 $("c-go").onclick=async()=>{
 const c=$("c-addr").value.trim();
 if(!TA.test(c)){st("c-st","Enter a valid contract address.");return}
-$("c-go").disabled=true;$("c-out").innerHTML="";$("c-sum").innerHTML="";users=[];
+$("c-go").disabled=true;$("c-out").innerHTML="";$("c-sum").innerHTML="";$("c-ov").innerHTML="";users=[];
 try{
 st("c-st","Reading contract basics...");
 let caller=$("c-caller").value.trim()||c,owner="";
 try{owner=addrOf(words(await call(c,c,"owner()"))[0])}catch(e){}
 if(!$("c-caller").value.trim()&&owner)caller=owner;
-const balance=await uint(c,caller,"getBalance()"),
-read=async s=>{try{return await uint(c,caller,s)}catch(e){return null}},
+st("c-st","Reading contract overview...");
+try{await cOverview(c,owner)}catch(e){}
+let balance;try{balance=await uint(c,caller,"getBalance()");await uint(c,caller,"latestReferrerCode()")}catch(e){st("c-st","Done. Contract overview loaded. The user list is only available for investor-plan contracts, so it was skipped for this one.");$("c-go").disabled=false;return}
+const read=async s=>{try{return await uint(c,caller,s)}catch(e){return null}},
 totalInv=await read("totalInvestments_()"),snap=await read("contract_balance()"),limit=await read("CONTRACT_LIMIT()"),
 interest=await read("PLAN_INTEREST()"),term=await read("PLAN_TERM()"),
 latest=Number(await uint(c,caller,"latestReferrerCode()")),first=1000,count=Math.min(latest-first+1,3000);
