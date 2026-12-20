@@ -62,7 +62,8 @@ button:disabled{opacity:.45;cursor:default}
 <div class="card">
   <label for="chain">Blockchain</label>
   <select id="chain"><option value="tron">TRON</option><option value="bsc">BNB Smart Chain (BSC)</option><option value="eth">Ethereum</option><option value="sol">Solana</option></select>
-  <div id="x-wrap" style="display:none"><label for="x-key">Etherscan API key (one free key covers Ethereum and BSC)</label><input id="x-key" type="password" placeholder="Etherscan V2 API key"></div>
+  <div id="x-wrap" style="display:none"><label for="x-key">Etherscan API key (free key works for Ethereum; BSC needs a paid Etherscan plan)</label><input id="x-key" type="password" placeholder="Etherscan V2 API key"></div>
+  <div id="n-wrap" style="display:none"><label for="n-key">NodeReal BSC API key (free, used by Wallet Analyzer on BSC)</label><input id="n-key" type="password" placeholder="NodeReal MegaNode API key"></div>
   <div id="s-wrap" style="display:none"><label for="s-rpc">Solana RPC URL (optional, your own RPC avoids rate limits)</label><input id="s-rpc" type="text" placeholder="https://api.mainnet-beta.solana.com"></div>
 </div>
 <div class="card" id="key-card">
@@ -216,6 +217,8 @@ button:disabled{opacity:.45;cursor:default}
     <input id="s-tron" type="password" placeholder="TRON-PRO-API-KEY" autocomplete="off">
     <label for="s-eth">Etherscan API key (Ethereum and BSC)</label>
     <input id="s-eth" type="password" placeholder="Etherscan V2 API key" autocomplete="off">
+    <label for="s-nr">NodeReal BSC API key (free, Wallet Analyzer on BSC)</label>
+    <input id="s-nr" type="password" placeholder="NodeReal MegaNode API key" autocomplete="off">
     <label for="s-sol">Solana RPC URL (optional)</label>
     <input id="s-sol" type="text" placeholder="https://api.mainnet-beta.solana.com" autocomplete="off">
     <button id="s-save">Save keys</button>
@@ -828,8 +831,29 @@ const pid=t.transaction.message.instructions.map(q=>q.programId).find(q=>q&&!SKI
 if(!pid||!d)continue;const e=ent(pid);
 if(d<0){e.dep+=-d/1000;e.depCount++}else{e.rec+=d/1000;e.recCount++}touch(e,(t.blockTime||0)*1000)}
 note="Solana is heuristic: the wallet's SOL balance change per transaction is credited to the first non-system program called. Swaps and rent can skew the numbers."
+}else if(ch==="bsc"){
+const nk=$("n-key").value.trim();if(!nk)throw new Error("Enter a NodeReal BSC API key (free at nodereal.io). Etherscan no longer serves BSC on its free plan.");
+const url="https://bsc-mainnet.nodereal.io/v1/"+nk,lc=addr.toLowerCase(),
+rpc=async(method,params)=>{for(let i=0;i<5;i++){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({jsonrpc:"2.0",id:1,method,params})});
+if(r.status===429){await sleep(900*(i+1));continue}
+const j=await r.json();if(j.error){if(/limit|rate|exceed|too many/i.test(j.error.message||"")){await sleep(900*(i+1));continue}throw new Error("NodeReal: "+(j.error.message||"request failed"))}return j.result}
+throw new Error("NodeReal rate limit reached. Wait a minute or lower Max pages.")},
+tsOf=t=>{let v=t.blockTimeStamp||t.timestamp||(t.metadata&&t.metadata.blockTimestamp)||0;if(typeof v==="string")v=/^0x/i.test(v)?parseInt(v,16):/^\d+$/.test(v)?Number(v):Date.parse(v)/1000;return v>1e11?v:v*1000},
+big=v=>{try{return BigInt(v||0)}catch(e){return 0n}},
+pull=async(filter,label)=>{const all=[];let pk;for(let p=1;p<=maxPages;p++){st("w-st",`${label} page ${p}/${maxPages}...`);
+const prm=Object.assign({order:"desc",maxCount:"0x3e8",excludeZeroValue:true},filter);if(pk)prm.pageKey=pk;
+const r=await rpc("nr_getAssetTransfers",[prm]),l=(r&&r.transfers)||[];total+=l.length;all.push(...l);pk=r&&r.pageKey;if(!pk||!l.length)break;await sleep(250)}return all},
+u=v=>Number(big(v)/1000000000000n);
+const outs=await pull({category:["external"],fromAddress:addr},"Outgoing transfers");
+const uniq=[...new Set(outs.map(t=>t.to&&t.to.toLowerCase()).filter(Boolean))],isC={};
+for(let i=0;i<uniq.length;i+=8){st("w-st",`Checking recipients ${Math.min(i+8,uniq.length)}/${uniq.length} (contract or wallet)...`);
+await Promise.all(uniq.slice(i,i+8).map(async a=>{const c=await rpc("eth_getCode",[a,"latest"]);isC[a]=!!c&&c!=="0x"}));await sleep(200)}
+for(const t of outs){const to=t.to&&t.to.toLowerCase();if(!to||!isC[to])continue;const v=u(t.value);if(!v)continue;const e=ent(to);e.dep+=v;e.depCount++;touch(e,tsOf(t))}
+const ins=await pull({category:["internal"],toAddress:addr},"Received from contracts");
+for(const t of ins){const f=t.from&&t.from.toLowerCase();if(!f||f===lc)continue;const v=u(t.value);if(!v)continue;const e=ent(f);e.rec+=v;e.recCount++;touch(e,tsOf(t))}
+note="BSC data comes from NodeReal. A recipient counts as a contract if it has code, so a plain call with no input to a contract is included."
 }else{
-const ek=$("x-key").value.trim();if(!ek)throw new Error("Enter an Etherscan API key (one free key works for Ethereum and BSC).");
+const ek=$("x-key").value.trim();if(!ek)throw new Error("Enter an Etherscan API key (free key works for Ethereum).");
 const base=`https://api.etherscan.io/v2/api?chainid=${CH[ch].id}&module=account&address=${addr}&sort=desc&apikey=${ek}`,lc=addr.toLowerCase(),
 get=async q=>{const j=await(await fetch(base+q)).json();if(j.status!=="1"&&!/no transactions/i.test(j.message||""))throw new Error(typeof j.result==="string"?j.result:j.message);return Array.isArray(j.result)?j.result:[]},
 u=v=>Number(BigInt(v)/1000000000000n);
@@ -848,7 +872,7 @@ wRender(note,total)
 }catch(e){st("w-st","Error: "+e.message)}
 $("w-go").disabled=false}
 function onChain(){const c=$("chain").value,t=c==="tron";
-$("x-wrap").style.display=(c==="bsc"||c==="eth")?"block":"none";$("s-wrap").style.display=c==="sol"?"block":"none";
+$("x-wrap").style.display=(c==="bsc"||c==="eth")?"block":"none";$("n-wrap").style.display=c==="bsc"?"block":"none";$("s-wrap").style.display=c==="sol"?"block":"none";
 const ev=c==="bsc"||c==="eth";
 $("c-go").disabled=!(t||ev);$("e-go").disabled=!(t||ev);$("e-evm").style.display=ev?"block":"none";
 st("c-st",t?"":ev?"BSC / Ethereum mode: overview, plan details, functions, source code and explanation. Needs the Etherscan key above. The user list is TRON only.":"This tool works on TRON, BSC and Ethereum. Switch the blockchain to use it.");
@@ -1117,7 +1141,7 @@ try{if(TG){TG.ready();TG.expand();TG.setHeaderColor&&TG.setHeaderColor("#050505"
 }}catch(e){}
 
 /* ---- saved API keys (Telegram CloudStorage, localStorage fallback) ---- */
-const KMAP={tron:["s-tron","key"],eth:["s-eth","x-key"],sol:["s-sol","s-rpc"]};
+const KMAP={tron:["s-tron","key"],eth:["s-eth","x-key"],nr:["s-nr","n-key"],sol:["s-sol","s-rpc"]};
 const cs=()=>inTG&&TG.CloudStorage&&TG.isVersionAtLeast&&TG.isVersionAtLeast("6.9")?TG.CloudStorage:null;
 const stGet=k=>new Promise(r=>{const c=cs();if(c){c.getItem("k_"+k,(e,v)=>r(e?"":v||""));return}try{r(localStorage.getItem("k_"+k)||"")}catch(e){r("")}});
 const stSet=(k,v)=>new Promise(r=>{const c=cs();if(c){(v?c.setItem("k_"+k,v,e=>r(!e)):c.removeItem("k_"+k,e=>r(!e)));return}try{v?localStorage.setItem("k_"+k,v):localStorage.removeItem("k_"+k);r(true)}catch(e){r(false)}});
