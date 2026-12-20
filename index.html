@@ -55,6 +55,16 @@ button:disabled{opacity:.45;cursor:default}
 .ar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:4px}
 .st{color:var(--mut);margin:8px 0;white-space:pre-line}
 .pane{display:none}.pane.on{display:block}
+#home-btn{display:none!important}
+body{padding-bottom:100px}
+body:not(.home) #stats{display:none}
+#bnav{position:fixed;left:0;right:0;bottom:0;z-index:20;display:flex;justify-content:space-around;background:#0b0b0b;border-top:1px solid #1f2b23;border-radius:20px 20px 0 0;padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));box-shadow:0 -6px 22px #000d}
+#bnav button{flex:1;width:auto;margin:0;background:none;box-shadow:none;border:0;color:#c9c9c9;font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0}
+#bnav button:active{transform:none;opacity:.7}
+#bnav button span{font-size:22px;line-height:1;filter:grayscale(1);opacity:.7}
+#bnav button.on{color:#1fcf63}#bnav button[data-go=alerts].on{color:#ff4040}
+#bnav button.on span{filter:none;opacity:1}
+#about{--ac:#1fcf63;--ac2:#0b7a37}
 </style>
 </head>
 <body class="home">
@@ -62,6 +72,7 @@ button:disabled{opacity:.45;cursor:default}
 <div class="sub">Read-only analysis of public blockchain data on TRON, BSC, Ethereum and Solana. Filters are heuristics, not guarantees.</div>
 
 <div class="card" id="greet"><div class="big" id="greet-t">Welcome</div><div class="k">Pick the blockchain, then choose a tool below.</div></div>
+<div class="card" id="stats"></div>
 <div class="card">
   <label for="chain">Blockchain</label>
   <select id="chain"><option value="tron">TRON</option><option value="bsc">BNB Smart Chain (BSC)</option><option value="eth">Ethereum</option><option value="sol">Solana</option></select>
@@ -195,6 +206,20 @@ button:disabled{opacity:.45;cursor:default}
   <div class="st" id="dt-st"></div><div id="dt-out"></div>
 </section>
 
+<!-- ============ ABOUT ============ -->
+<section class="pane" id="about">
+  <div class="card">
+    <div class="big">Multi-Chain Toolkit</div>
+    <div class="k">Version 1.0 · TRON, BNB Smart Chain, Ethereum and Solana</div>
+    <div class="item" style="margin-top:10px"><b>Wallet Analyzer</b><div class="k">Deposits, withdrawals and balances of any wallet.</div></div>
+    <div class="item"><b>Contract Status</b><div class="k">Users, owners and activity of a TRON contract.</div></div>
+    <div class="item"><b>Filter Explorer</b><div class="k">Scan contracts with risk filters.</div></div>
+    <div class="item"><b>Deployer Finder</b><div class="k">Find who deployed a contract and what else they deployed.</div></div>
+    <div class="item"><b>Alerts</b><div class="k">Watch wallets and contracts and get notified in the app and in Telegram.</div></div>
+    <div class="k" style="margin-top:8px">Read-only. It never asks for a private key or seed phrase. Data comes from public APIs. Filters and risk signals are heuristics, not guarantees.</div>
+  </div>
+</section>
+
 <!-- ============ SETTINGS ============ -->
 <section class="pane" id="settings">
   <div class="card">
@@ -222,6 +247,8 @@ button:disabled{opacity:.45;cursor:default}
   <div class="card">
     <label for="al-addr">Address to watch (uses the blockchain selected at the top)</label>
     <input id="al-addr" type="text" placeholder="Wallet or contract address">
+    <label for="al-type">Type</label>
+    <select id="al-type"><option value="wallet">Wallet</option><option value="contract">Contract</option></select>
     <label for="al-lab">Label (optional)</label>
     <input id="al-lab" type="text" placeholder="e.g. suspicious contract">
     <div class="row"><div><label for="al-th">Alert if change is bigger than (coin units, 0 = any)</label><input id="al-th" type="number" value="0" min="0"></div>
@@ -237,6 +264,12 @@ button:disabled{opacity:.45;cursor:default}
   <b>Alert log</b><div id="al-log"></div>
 </section>
 
+<nav id="bnav">
+  <button data-go="home" class="on"><span>🏠</span>Home</button>
+  <button data-go="alerts"><span>🔔</span>Alerts</button>
+  <button data-go="settings"><span>⚙️</span>Settings</button>
+  <button data-go="about"><span>ℹ️</span>About</button>
+</nav>
 <script>
 const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),trx=v=>Number(v)/1e6,
 fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:2}),
@@ -258,8 +291,8 @@ let ok=false;try{ok=document.execCommand("copy")}catch(e){}document.body.removeC
 /* tabs */
 document.querySelector(".tabs").onclick=e=>{const b=e.target.closest("[data-tab]");if(!b)return;
 document.body.classList.remove("home");
-document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id===b.dataset.tab));window.scrollTo(0,0)};
-document.getElementById("home-btn").onclick=()=>{document.body.classList.add("home");document.querySelectorAll(".pane").forEach(p=>p.classList.remove("on"));window.scrollTo(0,0)};
+document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id===b.dataset.tab));window.scrollTo(0,0);setNav()};
+document.getElementById("home-btn").onclick=()=>{document.body.classList.add("home");document.querySelectorAll(".pane").forEach(p=>p.classList.remove("on"));window.scrollTo(0,0);setNav()};
 
 /* sha256 + base58check (hex 41... -> T...) */
 const K=new Uint32Array([0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2]);
@@ -760,16 +793,16 @@ const TGW=window.Telegram&&window.Telegram.WebApp;let WL=[],AL=[],timer=null,bus
 try{WL=JSON.parse(localStorage.getItem("wl")||"[]")}catch(e){}
 const wlSave=()=>{try{localStorage.setItem("wl",JSON.stringify(WL))}catch(e){}};
 function beep(){try{const c=new(window.AudioContext||window.webkitAudioContext)(),o=c.createOscillator();o.frequency.value=880;o.connect(c.destination);o.start();setTimeout(()=>{o.stop();c.close()},250)}catch(e){}}
-function fire(msg){AL.unshift(new Date().toLocaleTimeString()+"  "+msg);AL=AL.slice(0,50);
+function fire(msg){AL.unshift(new Date().toLocaleTimeString()+"  "+msg);AL=AL.slice(0,50);bump("al");
 if($("al-snd").checked){beep();try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}try{TGW&&TGW.HapticFeedback&&TGW.HapticFeedback.notificationOccurred("warning")}catch(e){}}if(inTG&&$("al-tg").checked){tgApi({action:"alert",text:"Alert: "+msg}).catch(()=>{})}alRender()}
 function alRender(){$("al-log").innerHTML=AL.length?AL.map(x=>`<div class="item"><span class="neg">ALERT</span> ${esc(x)}</div>`).join(""):'<div class="k">No alerts yet.</div>'}
 function wlRender(){const v=x=>x==null?"-":fmt(trx(x));
-$("al-list").innerHTML=WL.map((e,i)=>`<div class="item"><b>${esc(e.l||"(no label)")} <span class="k">${CH[e.ch].sym}</span></b><a href="${aLink(e.a,e.ch)}" target="_blank" rel="noopener">${e.a}</a>
+$("al-list").innerHTML=WL.map((e,i)=>`<div class="item"><b>${esc(e.l||"(no label)")} <span class="k">${CH[e.ch].sym} · ${e.k==="contract"?"Contract":"Wallet"}</span></b><a href="${aLink(e.a,e.ch)}" target="_blank" rel="noopener">${e.a}</a>
 <div class="k">${e.s?`Balance ${v(e.s.b)} ${CH[e.ch].sym} | USDT ${v(e.s.u)} | USDC ${v(e.s.c)} | checked ${new Date(e.t).toLocaleTimeString()}`:"Not checked yet"}</div>
 <div class="ar"><button class="mini" data-dt="${i}">Details</button><button class="mini sec" data-rm="${i}">Remove</button></div></div>`).join("")||'<div class="k">Watchlist is empty.</div>';alRender()}
-function addWatch(ch,a,l){if(WL.length>=10)return st("al-st","Watchlist is full (10 max).");
+function addWatch(ch,a,l,k){if(WL.length>=10)return st("al-st","Watchlist is full (10 max).");
 if(WL.some(e=>e.ch===ch&&e.a===a))return st("al-st","Already in the watchlist.");
-WL.push({ch,a,l:l||"",th:+$("al-th").value||0});wlSave();wlRender();st("al-st","Added to the watchlist.")}
+WL.push({ch,a,l:l||"",th:+$("al-th").value||0,k:k||$("al-type").value});wlSave();wlRender();st("al-st","Added to the watchlist.")}
 async function snap(e){const bal=await cBal(e.ch,e.a),tk=lastTok;let n="";
 try{if(e.ch==="tron"){const t=await tronscan("/api/account?address="+e.a);n=String(t.totalTransactionCount??"")}
 else if(e.ch==="sol"){const sg=await solCall("getSignaturesForAddress",[e.a,{limit:1}]);n=sg[0]?sg[0].signature:""}
@@ -796,7 +829,7 @@ document.addEventListener("click",ev=>{
 const d=ev.target.closest("[data-dt]"),r=ev.target.closest("[data-rm]"),w=ev.target.closest("[data-watch]");
 if(d){const e=WL[+d.dataset.dt];$("chain").value=e.ch;onChain();$("dt-addr").value=e.a;goTab("details");$("dt-go").click()}
 if(r){WL.splice(+r.dataset.rm,1);wlSave();wlRender()}
-if(w)addWatch($("chain").value,w.dataset.watch,"")});
+if(w)addWatch($("chain").value,w.dataset.watch,"","wallet")});
 wlRender();
 /* Telegram Mini App init */
 try{if(TG){TG.ready();TG.expand();TG.setHeaderColor&&TG.setHeaderColor("#000000");TG.setBackgroundColor&&TG.setBackgroundColor("#000000");
@@ -812,8 +845,24 @@ for(const k in KMAP)$(KMAP[k][0]).addEventListener("input",applyKeys);
 $("s-save").onclick=async()=>{applyKeys();const r=await Promise.all(Object.keys(KMAP).map(k=>stSet(k,$(KMAP[k][0]).value.trim())));$("s-st").textContent=r.every(Boolean)?"Keys saved. You will not need to enter them again.":"Could not save the keys on this device."};
 $("s-clear").onclick=async()=>{for(const k in KMAP){$(KMAP[k][0]).value="";await stSet(k,"")}applyKeys();$("s-st").textContent="Saved keys deleted."};
 $("s-test").onclick=async()=>{if(!inTG){tgMsg("Open this app inside Telegram to send a test message.");return}try{const j=await tgApi({action:"alert",text:"Test message from Multi-Chain Toolkit. Alerts and files will arrive here."});tgMsg(j.ok?"Test message sent. Check your bot chat.":"Could not send: "+(j.error||"unknown error")+". Open the bot chat and press Start first.")}catch(e){tgMsg("Could not send: "+e.message)}};
-(async()=>{let any=false;for(const k in KMAP){const v=await stGet(k);if(v){$(KMAP[k][0]).value=v;any=true}}applyKeys();if(any)$("s-st").textContent="Saved keys loaded."})();
+(async()=>{let any=false;for(const k in KMAP){const v=await stGet(k);if(v){$(KMAP[k][0]).value=v;any=true}}applyKeys();renderStats();if(any)$("s-st").textContent="Saved keys loaded."})();
 try{const u=TG&&TG.initDataUnsafe&&TG.initDataUnsafe.user;if(u&&u.first_name)$("greet-t").textContent="Welcome, "+u.first_name}catch(e){}
+
+/* ---- bottom nav, stats ---- */
+let ST={};try{ST=JSON.parse(localStorage.getItem("stats")||"{}")}catch(e){}
+function stSave(){try{localStorage.setItem("stats",JSON.stringify(ST))}catch(e){}}
+if(!ST.since){ST.since=Date.now();stSave()}
+function bump(k){ST[k]=(ST[k]||0)+1;stSave()}
+[["w-go","wa"],["c-go","ca"],["e-go","ea"],["d-go","da"],["dt-go","dt"]].forEach(([i,k])=>$(i).addEventListener("click",()=>bump(k)));
+function renderStats(){const w=WL.filter(e=>e.k!=="contract").length,c=WL.length-w;
+const kv=(l,v)=>`<div class="stat"><div class="k">${l}</div><div class="v">${v}</div></div>`;
+const ok=id=>$(id).value.trim()?'<span class="pos">saved</span>':'<span class="neg">not set</span>';
+$("stats").innerHTML='<b>Your dashboard</b><div class="grid" style="margin-top:8px">'+kv("Wallets watched",w)+kv("Contracts watched",c)+kv("Alerts triggered",ST.al||0)+kv("Watchlist used",WL.length+" / 10")+kv("Wallets analyzed",ST.wa||0)+kv("Contracts checked",ST.ca||0)+kv("Explorer scans",ST.ea||0)+kv("Deployer searches",ST.da||0)+kv("Details lookups",ST.dt||0)+kv("Using since",new Date(ST.since).toLocaleDateString())+'</div><div class="k" style="margin-top:10px">API keys: TronGrid '+ok("key")+' · Etherscan '+ok("x-key")+' · Solana RPC '+ok("s-rpc")+'</div>'}
+function setNav(){const cur=document.body.classList.contains("home")?"home":(document.querySelector(".pane.on")||{}).id;document.querySelectorAll("#bnav button").forEach(b=>b.classList.toggle("on",b.dataset.go===cur));if(cur==="home")renderStats()}
+$("bnav").onclick=e=>{const b=e.target.closest("[data-go]");if(!b)return;const g=b.dataset.go;
+if(g==="home"){$("home-btn").click();return}
+document.body.classList.remove("home");document.querySelectorAll(".pane").forEach(p=>p.classList.toggle("on",p.id===g));window.scrollTo(0,0);setNav()};
+renderStats();
 </script>
 </body>
 </html>
