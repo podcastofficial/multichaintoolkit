@@ -205,8 +205,8 @@ button:disabled{opacity:.45;cursor:default}
 
 <section class="pane" id="coin">
   <div class="card">
-    <label for="cn-addr">Coin contract address (select BSC or Ethereum at the top)</label>
-    <input id="cn-addr" type="text" placeholder="0x...">
+    <label for="cn-addr">Coin contract address (uses the blockchain selected at the top)</label>
+    <input id="cn-addr" type="text" placeholder="Coin address">
     <div class="k">Free data from GeckoTerminal, no API key. Covers up to 300 trades per pool from the last 24 hours, for the 3 largest pools.</div>
     <button id="cn-go">Analyze coin</button>
     <button id="cn-csv" class="sec" disabled>Export all trades (CSV)</button>
@@ -1319,11 +1319,10 @@ if(t.type==="buy"){w.bq+=t.qty;w.bu+=t.usd}else{w.sq+=t.qty;w.su+=t.usd}}
 return Object.values(m).map(w=>{w.pnl=null;w.more=w.sq>w.bq*1.0001;
 if(w.bq>0&&price>0){const avg=w.bu/w.bq,sold=Math.min(w.sq,w.bq);w.pnl=(sold?sold*(w.su/w.sq-avg):0)+(w.bq-sold)*(price-avg)}return w})}
 $("cn-go").onclick=async()=>{
-const ch=$("chain").value,a=$("cn-addr").value.trim().toLowerCase();
-if(ch!=="bsc"&&ch!=="eth"){st("cn-st","Select BNB Smart Chain or Ethereum at the top.");return}
-if(!okA(a,ch)){st("cn-st","Enter a valid 0x coin address.");return}
+const ch=$("chain").value,evm=ch==="bsc"||ch==="eth",norm=v=>evm?String(v).toLowerCase():String(v),a=norm($("cn-addr").value.trim());
+if(!okA(a,ch)){st("cn-st","Enter a valid coin address for the selected blockchain.");return}
 $("cn-go").disabled=true;$("cn-csv").disabled=true;$("cn-out").innerHTML="";cnRows=[];
-const warn=[],safe=async(n,f)=>{try{return await f()}catch(e){warn.push(n+": "+e.message);return null}},base=`/networks/${ch}`;
+const warn=[],safe=async(n,f)=>{try{return await f()}catch(e){warn.push(n+": "+e.message);return null}},base=`/networks/${ch==="sol"?"solana":ch}`;
 try{st("cn-st","Loading coin...");
 const info=await safe("Holders",()=>cnGet(`${base}/tokens/${a}/info`)),
 pl=await safe("Pools",()=>cnGet(`${base}/tokens/${a}/pools`)),
@@ -1333,8 +1332,8 @@ let price=0,last="",full=false,n=0;
 for(const p of pools){st("cn-st",`Loading trades, pool ${++n} of ${pools.length}...`);
 const j=await safe("Trades",()=>cnGet(`${base}/pools/${p.attributes.address}/trades?token=${a}`));if(!j)continue;
 if((j.data||[]).length>=300)full=true;
-for(const {attributes:x} of j.data||[]){const buy=String(x.to_token_address).toLowerCase()===a;
-if(!buy&&String(x.from_token_address).toLowerCase()!==a)continue;
+for(const {attributes:x} of j.data||[]){const buy=norm(x.to_token_address)===a;
+if(!buy&&norm(x.from_token_address)!==a)continue;
 const qty=+(buy?x.to_token_amount:x.from_token_amount),usd=+x.volume_in_usd;if(!qty||!usd)continue;
 if(x.block_timestamp>last){last=x.block_timestamp;price=+(buy?x.price_to_in_usd:x.price_from_in_usd)}
 cnRows.push({w:x.tx_from_address,type:buy?"buy":"sell",qty,usd,time:x.block_timestamp,tx:x.tx_hash})}}
