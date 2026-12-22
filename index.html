@@ -85,6 +85,7 @@ button:disabled{opacity:.45;cursor:default}
   <button data-tab="explorer"><span>🔍</span>Filter Explorer</button>
   <button data-tab="deployer"><span>🚀</span>Deployer Finder</button>
   <button data-tab="details"><span>🧾</span>Details</button>
+  <button data-tab="coin"><span>🪙</span>Coin Analyzer</button>
   <button data-tab="alerts"><span>🔔</span>Alerts</button>
   <button data-tab="settings"><span>⚙️</span>Settings</button>
 </div>
@@ -202,6 +203,20 @@ button:disabled{opacity:.45;cursor:default}
   <div class="st" id="dt-st"></div><div id="dt-out"></div>
 </section>
 
+<section class="pane" id="coin">
+  <div class="card">
+    <label for="cn-key">Moralis API key (saved on this device)</label>
+    <input id="cn-key" type="password" autocomplete="off">
+    <label for="cn-addr">Coin contract address (select BSC or Ethereum at the top)</label>
+    <input id="cn-addr" type="text" placeholder="0x...">
+    <label for="cn-pages">Trades to load</label>
+    <select id="cn-pages"><option value="1">Latest 100</option><option value="3" selected>Latest 300</option><option value="10">Latest 1000 (uses more API quota)</option></select>
+    <button id="cn-go">Analyze coin</button>
+    <button id="cn-csv" class="sec" disabled>Export all trades (CSV)</button>
+  </div>
+  <div class="st" id="cn-st"></div><div id="cn-out"></div>
+</section>
+
 <!-- ============ ABOUT ============ -->
 <!-- ============ ACTIONS (simple mode) ============ -->
 <section class="pane" id="actions">
@@ -316,7 +331,7 @@ button:disabled{opacity:.45;cursor:default}
   <button data-go="contract"><svg class="ic" viewBox="0 0 24 24"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4"/><path d="M10 12h6M10 16h6"/></svg>Contract</button>
   <button data-go="explorer"><svg class="ic" viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>Explorer</button>
   <button data-go="deployer"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3c4 2 6 6 5 11l-3 3h-4l-3-3C6 9 8 5 12 3z"/><circle cx="12" cy="10" r="1.6"/><path d="M9 17l-3 4M15 17l3 4"/></svg>Deployer</button>
-  <button data-go="details"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Details</button>
+  <button data-go="details"><svg class="ic" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Details</button><button data-go="coin">🪙 Coin</button>
   <button data-go="alerts"><svg class="ic" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>Alerts</button>
   <button data-go="settings"><svg class="ic" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Settings</button>
   <button data-go="about"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6"/></svg>About</button>
@@ -1294,6 +1309,55 @@ else if(o.kind==="contract")h+='<div class="k">Function list not available (not 
 $("dt-out").innerHTML=h;st("dt-st","Done. Names are heuristics, not proof.")
 }catch(e){st("dt-st","Error: "+e.message)}
 $("dt-go").disabled=false};
+
+/* ================= COIN ANALYZER ================= */
+let cnRows=[];
+try{$("cn-key").value=localStorage.getItem("cnKey")||""}catch(e){}
+async function cnGet(path,ch){const r=await fetch("https://deep-index.moralis.io/api/v2.2"+path+(path.includes("?")?"&":"?")+"chain="+ch,{headers:{"X-API-Key":$("cn-key").value.trim()}});
+if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error("Moralis "+r.status+": "+(j.message||"request failed"))}return r.json()}
+const cnN=n=>Number(n||0).toLocaleString("en-US",{maximumFractionDigits:2}),cnU=n=>(n<0?"-$":"$")+cnN(Math.abs(n));
+function cnWallets(rows,price){const m={};
+for(const t of rows){const w=m[t.w]||(m[t.w]={w:t.w,bq:0,bu:0,sq:0,su:0,list:[]});w.list.push(t);
+if(t.type==="buy"){w.bq+=t.qty;w.bu+=t.usd}else{w.sq+=t.qty;w.su+=t.usd}}
+return Object.values(m).map(w=>{w.pnl=null;w.more=w.sq>w.bq*1.0001;
+if(w.bq>0&&price>0){const avg=w.bu/w.bq,sold=Math.min(w.sq,w.bq);w.pnl=(sold?sold*(w.su/w.sq-avg):0)+(w.bq-sold)*(price-avg)}return w})}
+$("cn-go").onclick=async()=>{
+const ch=$("chain").value,a=$("cn-addr").value.trim().toLowerCase(),key=$("cn-key").value.trim();
+if(ch!=="bsc"&&ch!=="eth"){st("cn-st","Select BNB Smart Chain or Ethereum at the top.");return}
+if(!okA(a,ch)){st("cn-st","Enter a valid 0x coin address.");return}
+if(!key){st("cn-st","Enter your Moralis API key.");return}
+try{localStorage.setItem("cnKey",key)}catch(e){}
+$("cn-go").disabled=true;$("cn-csv").disabled=true;$("cn-out").innerHTML="";cnRows=[];
+const warn=[],safe=async(n,f)=>{try{return await f()}catch(e){warn.push(n+": "+e.message);return null}};
+try{st("cn-st","Loading holders...");
+const hs=await safe("Holder count",()=>cnGet(`/erc20/${a}/holders`,ch)),
+top=await safe("Top holders",()=>cnGet(`/erc20/${a}/owners?limit=20&order=DESC`,ch)),
+win=await safe("Top profit wallets",()=>cnGet(`/erc20/${a}/top-gainers`,ch));
+let cur="",price=0;
+await safe("Trades",async()=>{for(let p=0;p<+$("cn-pages").value;p++){st("cn-st",`Loading trades, page ${p+1}...`);
+const j=await cnGet(`/erc20/${a}/swaps?limit=100&order=DESC`+(cur?"&cursor="+encodeURIComponent(cur):""),ch);
+for(const x of j.result||[]){const side=[x.bought,x.sold].find(y=>y&&String(y.address).toLowerCase()===a);if(!side)continue;
+const qty=Math.abs(+side.amount),usd=Math.abs(+side.usdAmount||+x.totalValueUsd||0);if(!qty||!usd)continue;
+if(!price)price=+side.usdPrice||usd/qty;
+cnRows.push({w:x.walletAddress,type:x.bought===side?"buy":"sell",qty,usd,time:x.blockTimestamp,tx:x.transactionHash})}
+cur=j.cursor;if(!cur)break}});
+const ws=cnWallets(cnRows,price),buyers=ws.filter(w=>w.bq>0),up=buyers.filter(w=>w.pnl>0),down=buyers.filter(w=>w.pnl<0),
+S=(k,v,c)=>`<div class="stat"><div class="k">${k}</div><div class="v ${c||""}">${v}</div></div>`,
+link=w=>`<a href="${esc(aLink(w,ch))}" target="_blank" rel="noopener">${esc(w)}</a>`,d=t=>esc(new Date(t).toLocaleString());
+const row=w=>`<div class="item">${link(w.w)}<div class="k">Estimated P/L: <b class="${w.pnl<0?"neg":"pos"}" style="display:inline">${w.pnl==null?"unknown":cnU(w.pnl)}</b></div>
+<div class="k">Bought ${cnU(w.bu)} | Sold ${cnU(w.su)}${w.more?" | also sold older or received coins":""}</div>
+<details><summary class="k">${w.list.length} trades with date and time</summary>${w.list.map(t=>`<div class="k">${d(t.time)}: ${t.type} ${cnN(t.qty)} (${cnU(t.usd)})</div>`).join("")}</details></div>`;
+const group=(title,list)=>`<details class="card"><summary><b>${title} (${list.length})</b></summary>${list.slice(0,50).map(row).join("")||'<div class="k">None</div>'}</details>`;
+let h=`<div class="card"><div class="grid">${S("Total holders",hs?cnN(hs.totalHolders):"-")}${S("Last trade price",price?"$"+price.toPrecision(4):"-")}${S("Trades loaded",cnRows.length)}${S("Buyers in these trades",buyers.length)}${S("In profit",up.length,"pos")}${S("In loss",down.length,"neg")}</div>
+<div class="k">Profit and loss are estimates from the loaded trades only. Transfers, airdrops and older buys are not counted.</div></div>`;
+h+=group("Wallets in profit",up.sort((x,y)=>y.pnl-x.pnl))+group("Wallets in loss",down.sort((x,y)=>x.pnl-y.pnl))+group("Sold without a buy in these trades",ws.filter(w=>!w.bq));
+if(top)h+=`<details class="card"><summary><b>Top 20 holders</b></summary>${(top.result||[]).map(o=>`<div class="item">${link(o.owner_address)}<div class="k">${esc(o.owner_address_label||(o.is_contract?"Contract":"Wallet"))} | ${cnN(o.percentage_relative_to_total_supply)}% of supply | ${cnU(+o.usd_value||0)}</div></div>`).join("")}</details>`;
+if(win&&(win.result||[]).length)h+=`<details class="card"><summary><b>Top realized profit wallets (Moralis)</b></summary>${win.result.slice(0,20).map(o=>`<div class="item">${link(o.address)}<div class="k">Realized: ${cnU(+o.realized_profit_usd||0)} | Trades: ${esc(o.count_of_trades)}</div></div>`).join("")}</details>`;
+$("cn-out").innerHTML=h;$("cn-csv").disabled=!cnRows.length;
+st("cn-st",warn.length?"Some data could not be loaded. "+warn.join(" | "):"Done.")
+}catch(e){st("cn-st","Error: "+e.message)}
+$("cn-go").disabled=false};
+$("cn-csv").onclick=()=>save("coin-trades.csv","time,wallet,type,quantity,usd,tx\n"+cnRows.map(t=>[t.time,t.w,t.type,t.qty,t.usd,t.tx].join(",")).join("\n"),"text/csv");
 
 /* ================= ALERTS ================= */
 const TGW=window.Telegram&&window.Telegram.WebApp;let WL=[],AL=[],timer=null,busy=false;
